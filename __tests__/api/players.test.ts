@@ -65,8 +65,8 @@ describe('/api/players', () => {
       mockSql.mockImplementation((queryType) => {
         if (queryType === 'players') {
           return Promise.resolve([
-            { id: 1, name: 'Alice', start_year: 2024, created_at: '2024-01-01T00:00:00Z', is_active: true, deleted_at: null },
-            { id: 2, name: 'Bob', start_year: 2024, created_at: '2024-01-01T00:00:00Z', is_active: false, deleted_at: '2024-01-02T00:00:00Z' }
+            { id: 1, name: 'Alice', start_year: 2024, phone_number: '+15551112222', sms_opt_in: true, created_at: '2024-01-01T00:00:00Z', is_active: true, deleted_at: null },
+            { id: 2, name: 'Bob', start_year: 2024, phone_number: '+15553334444', sms_opt_in: false, created_at: '2024-01-01T00:00:00Z', is_active: false, deleted_at: '2024-01-02T00:00:00Z' }
           ]);
         }
         if (queryType === 'matches') {
@@ -97,6 +97,8 @@ describe('/api/players', () => {
       const alice = data.find((p: any) => p.name === 'Alice');
       expect(alice.lastGameDate).toBe('2024-01-02T00:00:00.000Z');
       expect(alice.isActive).toBe(true);
+      expect(alice.phoneNumber).toBe('+15551112222');
+      expect(alice.smsOptIn).toBe(true);
       expect(alice.stats).toEqual({
         won: 1,
         lost: 0,
@@ -106,11 +108,31 @@ describe('/api/players', () => {
       const bob = data.find((p: any) => p.name === 'Bob');
       expect(bob.lastGameDate).toBe('2024-01-02T00:00:00.000Z');
       expect(bob.isActive).toBe(false);
+      expect(bob.phoneNumber).toBe('+15553334444');
+      expect(bob.smsOptIn).toBe(false);
       expect(bob.stats).toEqual({
         won: 0,
         lost: 1,
         totalGames: 3
       });
+    });
+
+    it('masks phone numbers for non-admin visitors while keeping smsOptIn', async () => {
+      mockCookieStore.get.mockReturnValue(undefined);
+      mockSql.mockImplementation((queryType) => {
+        if (queryType === 'players') {
+          return Promise.resolve([
+            { id: 1, name: 'Alice', start_year: 2024, phone_number: '+15551112222', sms_opt_in: true, created_at: '2024-01-01T00:00:00Z', is_active: true, deleted_at: null },
+          ]);
+        }
+        return Promise.resolve([]);
+      });
+
+      const response = await GET();
+      expect(response.status).toBe(200);
+      const data = await response.json();
+      expect(data[0].phoneNumber).toBeNull();
+      expect(data[0].smsOptIn).toBe(true);
     });
 
     it('returns 500 when DATABASE_URL is missing', async () => {
@@ -158,6 +180,8 @@ describe('/api/players', () => {
         id: 3,
         name: 'Charlie',
         startYear: 2024,
+        phoneNumber: null,
+        smsOptIn: false,
         createdAt: '2024-02-01T00:00:00.000Z',
         isActive: true,
         deletedAt: null,
@@ -165,6 +189,29 @@ describe('/api/players', () => {
         lastGameDate: null,
         stats: { won: 0, lost: 0, totalGames: 0, totalMatchTime: 0 }
       });
+    });
+
+    it('normalizes phoneNumber and saves smsOptIn when creating a player', async () => {
+      let insertValues: unknown[] = [];
+      mockSql.mockImplementation((queryType, values) => {
+        if (queryType === 'insert') {
+          insertValues = values;
+          return Promise.resolve([
+            { id: 4, name: 'Dana', start_year: 2025, phone_number: '+15551234567', sms_opt_in: true, created_at: '2025-01-01T00:00:00Z', is_active: true },
+          ]);
+        }
+        return Promise.resolve([]);
+      });
+
+      const response = await POST({
+        json: async () => ({ name: 'Dana', startYear: 2025, phoneNumber: '(555) 123-4567', smsOptIn: true }),
+      } as Request);
+      expect(response.status).toBe(201);
+      expect(insertValues).toContain('+15551234567');
+      expect(insertValues).toContain(true);
+      const data = await response.json();
+      expect(data.phoneNumber).toBe('+15551234567');
+      expect(data.smsOptIn).toBe(true);
     });
 
     it('returns 400 if name is missing', async () => {
@@ -215,7 +262,7 @@ describe('/api/players', () => {
       });
 
       const request = {
-        json: async () => ({ id: 1, name: 'Alice Updated', startYear: 2025, isActive: false }),
+        json: async () => ({ id: 1, name: 'Alice Updated', startYear: 2025, phoneNumber: '555-222-3333', smsOptIn: true, isActive: false }),
       } as Request;
 
       const response = await PUT(request);
@@ -225,6 +272,8 @@ describe('/api/players', () => {
       expect(data.name).toBe('Alice Updated');
       expect(data.isActive).toBe(false);
       expect(updateQuery).toContain('is_active =');
+      expect(updateQuery).toContain('phone_number =');
+      expect(updateValues).toContain('+15552223333');
       expect(updateValues).toContain(false);
     });
 

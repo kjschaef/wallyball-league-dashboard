@@ -11,6 +11,7 @@ import {
   parseAvailableDays,
   type SignupSettings,
 } from '../../lib/signups';
+import { promoteNextWaitlistedPlayer } from '../../lib/signups-db';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -403,20 +404,7 @@ export async function DELETE(request: Request) {
     await sql`DELETE FROM weekly_signups WHERE id = ${signupId}`;
 
     if (status === 'registered') {
-      const waitlisted = await sql`
-        SELECT id FROM weekly_signups
-        WHERE date = ${signupDate} AND status = 'waitlisted'
-        ORDER BY created_at ASC
-        LIMIT 1
-      `;
-
-      if (waitlisted.length > 0) {
-        await sql`
-          UPDATE weekly_signups
-          SET status = 'registered'
-          WHERE id = ${waitlisted[0].id}
-        `;
-      }
+      await promoteNextWaitlistedPlayer(sql, signupDate);
     }
 
     return NextResponse.json({ success: true });

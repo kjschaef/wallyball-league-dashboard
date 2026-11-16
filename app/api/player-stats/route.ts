@@ -1,6 +1,16 @@
 import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
 import { neon } from '@neondatabase/serverless';
 import { calculatePlayerStats } from '../../lib/stats';
+
+async function checkIsAdmin(): Promise<boolean> {
+  try {
+    const cookieStore = await cookies();
+    return cookieStore?.get('admin_token')?.value === 'true';
+  } catch {
+    return false;
+  }
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -50,8 +60,13 @@ export async function GET(request: Request) {
     }
 
     const playerStats = await calculatePlayerStats(allPlayers, allMatches, sql, seasonParam, seasonData);
+    const isAdmin = await checkIsAdmin();
+    const sanitizedStats = playerStats.map((stat) => ({
+      ...stat,
+      phoneNumber: isAdmin ? (stat.phoneNumber ?? null) : null,
+    }));
 
-    return NextResponse.json(playerStats);
+    return NextResponse.json(sanitizedStats);
   } catch (error) {
     console.error('Error fetching player stats:', error);
     return NextResponse.json(

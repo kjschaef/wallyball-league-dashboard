@@ -87,6 +87,9 @@ describe('/api/settings', () => {
       signupCloseDayOfWeek: 3,
       signupCloseTime: '14:00',
       availableDays: ['Tuesday', 'Thursday'],
+      smsRemindersEnabled: false,
+      smsRemindersDayOfWeek: 3,
+      smsRemindersTime: '12:00',
     });
   });
 
@@ -100,6 +103,9 @@ describe('/api/settings', () => {
       signupCloseDayOfWeek: 0,
       signupCloseTime: '16:00',
       availableDays: ['Monday', 'Tuesday', 'Thursday'],
+      smsRemindersEnabled: false,
+      smsRemindersDayOfWeek: 3,
+      smsRemindersTime: '12:00',
     });
   });
 
@@ -228,7 +234,53 @@ describe('/api/settings', () => {
       signupCloseDayOfWeek: 0,
       signupCloseTime: '16:00',
       availableDays: ['Monday', 'Tuesday', 'Thursday'],
+      smsRemindersEnabled: false,
+      smsRemindersDayOfWeek: 3,
+      smsRemindersTime: '12:00',
     });
+  });
+
+  it('returns and persists SMS reminder configuration', async () => {
+    mockCookieStore.get.mockReturnValue({ value: 'true' });
+    mockSql.mockImplementation((queryType) => {
+      if (queryType === 'settings') {
+        return Promise.resolve([{
+          signup_open_day_of_week: 0,
+          signup_open_time: '12:00',
+          signup_close_day_of_week: 0,
+          signup_close_time: '16:00',
+          available_days: '["Monday"]',
+          sms_reminders_enabled: true,
+          sms_reminders_day_of_week: 4,
+          sms_reminders_time: '15:30:00',
+        }]);
+      }
+      if (queryType === 'existing') {
+        return Promise.resolve([{ id: 1 }]);
+      }
+      return Promise.resolve([]);
+    });
+
+    const getRes = await GET();
+    expect(getRes.status).toBe(200);
+    await expect(getRes.json()).resolves.toEqual(
+      expect.objectContaining({
+        smsRemindersEnabled: true,
+        smsRemindersDayOfWeek: 4,
+        smsRemindersTime: '15:30',
+      })
+    );
+
+    const putRes = await PUT({
+      json: async () => ({
+        smsRemindersEnabled: true,
+        smsRemindersDayOfWeek: 2,
+        smsRemindersTime: '09:45',
+      }),
+    } as Request);
+
+    expect(putRes.status).toBe(200);
+    expect(mockSql).toHaveBeenCalledWith('update');
   });
 
   it('uses default fallback values when payload values are missing for PUT insert', async () => {

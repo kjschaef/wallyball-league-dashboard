@@ -12,11 +12,19 @@ import {
   formatSignupExport,
   type SignupSettings,
 } from '../lib/signups';
+import {
+  CurrentWeekSignupsSection,
+  SignupCountdownCard,
+  SignupsStatusPanels,
+} from '../components/SignupsStatusPanels';
 
 interface Player {
   id: number;
   name: string;
   lastGameDate?: string | null;
+  isActive?: boolean | null;
+  deletedAt?: string | null;
+  smsOptIn?: boolean | null;
   matches?: Array<{ date: string }>;
 }
 
@@ -47,10 +55,15 @@ export default function SignupsPage() {
   const [unavailablePlayers, setUnavailablePlayers] = useState<UnavailablePlayer[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [hasPlayerLoadError, setHasPlayerLoadError] = useState(false);
-  
+
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>('');
   const { requireAdmin } = useAdmin();
   const [copied, setCopied] = useState(false);
+  const [isSendingReminders, setIsSendingReminders] = useState(false);
+  const [reminderFeedback, setReminderFeedback] = useState<{
+    tone: 'success' | 'error';
+    message: string;
+  } | null>(null);
 
   useEffect(() => {
     setNow(getEasternWallTimeNow());
@@ -90,7 +103,7 @@ export default function SignupsPage() {
       const res = await fetch('/api/signups', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ playerId: parseInt(selectedPlayerId), date })
+        body: JSON.stringify({ playerId: parseInt(selectedPlayerId), date }),
       });
       if (res.status === 401 || res.status === 403) {
         throw new Error('UNAUTHORIZED');
@@ -127,7 +140,7 @@ export default function SignupsPage() {
       body: JSON.stringify(
         existingUnavailable
           ? { id: existingUnavailable.id, unavailable: true }
-          : { playerId: selectedId, unavailable: true },
+          : { playerId: selectedId, unavailable: true }
       ),
     });
 
@@ -146,7 +159,7 @@ export default function SignupsPage() {
       const res = await fetch('/api/signups', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: signupId })
+        body: JSON.stringify({ id: signupId }),
       });
       if (res.status === 401 || res.status === 403) {
         throw new Error('UNAUTHORIZED');
@@ -199,11 +212,66 @@ export default function SignupsPage() {
     }
   };
 
+  const handleSendSmsReminders = async () => {
+    setReminderFeedback(null);
+    setIsSendingReminders(true);
 
+    const submit = async () => {
+      const res = await fetch('/api/notifications/reminders?manual=true', {
+        method: 'POST',
+      });
+      if (res.status === 401 || res.status === 403) {
+        throw new Error('UNAUTHORIZED');
+      }
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to send SMS reminders');
+      }
+
+      if (data.status === 'skipped') {
+        setReminderFeedback({
+          tone: 'error',
+          message: data.reason || 'Reminders were skipped.',
+        });
+      } else if (typeof data.sentCount === 'number' && data.sentCount > 0) {
+        setReminderFeedback({
+          tone: 'success',
+          message: `Sent SMS reminders to ${data.sentCount} player${data.sentCount === 1 ? '' : 's'}.`,
+        });
+      } else {
+        setReminderFeedback({
+          tone: 'success',
+          message: data.message || 'No opted-in active players waiting for reminders.',
+        });
+      }
+    };
+
+    try {
+      await submit();
+    } catch (error: unknown) {
+      if (error instanceof Error && error.message === 'UNAUTHORIZED') {
+        try {
+          await requireAdmin(submit);
+        } catch (retryError: unknown) {
+          setReminderFeedback({
+            tone: 'error',
+            message:
+              retryError instanceof Error ? retryError.message : 'Failed to send SMS reminders',
+          });
+        }
+        return;
+      }
+      setReminderFeedback({
+        tone: 'error',
+        message: error instanceof Error ? error.message : 'Failed to send SMS reminders',
+      });
+    } finally {
+      setIsSendingReminders(false);
+    }
+  };
 
   if (isLoading) return <div className="p-8 text-center text-gray-500">Loading signups...</div>;
 
-  // Compute state
   const state = settings && now ? getSignupCycleState(now, settings) : null;
   const { isOpen, closeDateTime, nextOpenDateTime, signupWeekSunday, currentWeekSunday } = state ?? {
     isOpen: false,
@@ -224,20 +292,20 @@ export default function SignupsPage() {
 
   const allPlayerMatches = players.flatMap((p) => p.matches ?? []);
 
-  // Dates available for signup (next week's play days) — only shown when open
-  const upcomingDates: string[] = (settings && isOpen && signupWeekSunday)
-    ? getCurrentWeekDates({
-        weekSunday: signupWeekSunday,
-        availableDays: settings.availableDays,
-        signups,
-      })
-    : [];
+  const upcomingDates: string[] =
+    settings && isOpen && signupWeekSunday
+      ? getCurrentWeekDates({
+          weekSunday: signupWeekSunday,
+          availableDays: settings.availableDays,
+          signups,
+        })
+      : [];
 
-  const noResponseThisWeek = (isOpen && signupWeekStart && upcomingDates.length > 0)
-    ? getNoResponsePlayers(players, signups, unavailablePlayers, upcomingDates, signupWeekStart)
-    : [];
+  const noResponseThisWeek =
+    isOpen && signupWeekStart && upcomingDates.length > 0
+      ? getNoResponsePlayers(players, signups, unavailablePlayers, upcomingDates, signupWeekStart)
+      : [];
 
-  // Current week dates (shown at bottom as reference)
   const currentWeekDates: string[] = settings
     ? getCurrentWeekDates({
         weekSunday: currentWeekSunday,
@@ -247,28 +315,17 @@ export default function SignupsPage() {
       })
     : [];
 
-  // Countdown to next open
-  const timeDiffMs = now && nextOpenDateTime ? nextOpenDateTime.getTime() - now.getTime() : 0;
-  const countdownDays = Math.floor(timeDiffMs / (1000 * 60 * 60 * 24));
-  const countdownHours = Math.floor((timeDiffMs / (1000 * 60 * 60)) % 24);
-  const countdownMinutes = Math.floor((timeDiffMs / 1000 / 60) % 60);
-  const countdownSeconds = Math.floor((timeDiffMs / 1000) % 60);
-  const closeTimeDiffMs = now && closeDateTime ? Math.max(closeDateTime.getTime() - now.getTime(), 0) : 0;
-  const closeCountdownDays = Math.floor(closeTimeDiffMs / (1000 * 60 * 60 * 24));
-  const closeCountdownHours = Math.floor((closeTimeDiffMs / (1000 * 60 * 60)) % 24);
-  const closeCountdownMinutes = Math.floor((closeTimeDiffMs / 1000 / 60) % 60);
-  const closeCountdownSeconds = Math.floor((closeTimeDiffMs / 1000) % 60);
-
   const handleExport = async (sunday: Date, dates: string[]) => {
     if (!sunday || dates.length === 0) return;
 
     const exportSignups = [...signups];
     for (const d of dates) {
-      const hasSignups = exportSignups.some(s => s.date === d && s.status === 'registered');
+      const hasSignups = exportSignups.some((s) => s.date === d && s.status === 'registered');
       if (!hasSignups) {
-        const matchPlayers = players.filter(p =>
-          p.matches?.some(m => {
-            const mDate = m.date.length >= 10 ? m.date.slice(0, 10) : format(new Date(m.date), 'yyyy-MM-dd');
+        const matchPlayers = players.filter((p) =>
+          p.matches?.some((m) => {
+            const mDate =
+              m.date.length >= 10 ? m.date.slice(0, 10) : format(new Date(m.date), 'yyyy-MM-dd');
             return mDate === d;
           })
         );
@@ -310,10 +367,12 @@ export default function SignupsPage() {
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-bold text-gray-800">Weekly Signups</h1>
             <button
-              onClick={() => handleExport(
-                (isOpen && signupWeekSunday) ? signupWeekSunday : currentWeekSunday,
-                (isOpen && upcomingDates.length > 0) ? upcomingDates : currentWeekDates
-              )}
+              onClick={() =>
+                handleExport(
+                  isOpen && signupWeekSunday ? signupWeekSunday : currentWeekSunday,
+                  isOpen && upcomingDates.length > 0 ? upcomingDates : currentWeekDates
+                )
+              }
               className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded border border-slate-200 transition-colors"
               title="Copy to clipboard"
             >
@@ -334,17 +393,25 @@ export default function SignupsPage() {
               onChange={(e) => setSelectedPlayerId(e.target.value)}
               className="p-2 border rounded-md focus:ring-2 focus:ring-blue-500 w-full sm:w-48"
             >
-              <option value="">{hasPlayerLoadError ? 'Error loading players' : '-- Who are you? --'}</option>
-              {[...players].sort((a, b) => a.name.localeCompare(b.name)).map(p => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
+              <option value="">
+                {hasPlayerLoadError ? 'Error loading players' : '-- Who are you? --'}
+              </option>
+              {[...players]
+                .sort((a, b) => a.name.localeCompare(b.name))
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
             </select>
             <button
               onClick={handleMarkUnavailable}
               disabled={!selectedPlayerId}
-              className={`px-3 py-2 rounded-md text-sm font-medium transition-colors ${selectedPlayerUnavailable
-                ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
-                : 'bg-blue-600 text-white hover:bg-blue-700'} disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto`}
+              className={`px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                selectedPlayerUnavailable
+                  ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                  : 'bg-blue-600 text-white hover:bg-blue-700'
+              } disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto`}
             >
               {selectedPlayerUnavailable ? "I'm Back In" : 'Out This Week'}
             </button>
@@ -360,102 +427,52 @@ export default function SignupsPage() {
 
       {/* Main body */}
       {isOpen ? (
-        /* OPEN: show upcoming (next week) signup cards */
         <div className="space-y-6">
-          <div className="mx-auto w-full max-w-2xl rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-center text-amber-900 md:w-1/2">
-            <div className="text-sm">
-              <span className="font-semibold">Signups close in: </span>
-              <span className="font-mono tabular-nums">
-                {closeCountdownDays > 0 && `${closeCountdownDays}d `}
-                {closeCountdownHours.toString().padStart(2, '0')}:
-                {closeCountdownMinutes.toString().padStart(2, '0')}:
-                {closeCountdownSeconds.toString().padStart(2, '0')}
-              </span>
-            </div>
-            <div className="mt-1 text-xs font-medium text-amber-700">
-              Closes {format(closeDateTime, 'EEEE')} at {format(closeDateTime, 'h:mm a')}
-            </div>
-          </div>
+          <SignupCountdownCard mode="open" targetDate={closeDateTime} now={now} />
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3">
-              <h2 className="text-sm font-semibold uppercase tracking-wide text-rose-800">
-                Unavailable This Week ({unavailableThisWeek.length})
-              </h2>
-              {unavailableThisWeek.length === 0 ? (
-                <p className="mt-1 text-sm text-rose-700">No one has marked themselves out yet.</p>
-              ) : (
-                <ul className="mt-2 flex flex-wrap gap-2">
-                  {unavailableThisWeek.map((player) => (
-                    <li
-                      key={player.id}
-                      className="flex items-center gap-1 rounded-full border border-rose-200 bg-white px-3 py-1 text-sm text-rose-700"
-                    >
-                      <span>{player.name}</span>
-                      <button
-                        onClick={() => handleRemoveUnavailable(player.id)}
-                        className="rounded-full p-1 text-rose-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
-                        title="Remove unavailable player"
-                        aria-label={`Remove ${player.name} from unavailable list`}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-
-            <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
-              <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-700">
-                No Response ({noResponseThisWeek.length})
-              </h2>
-              {hasPlayerLoadError ? (
-                <p className="mt-1 text-sm text-rose-600">Failed to load players.</p>
-              ) : noResponseThisWeek.length === 0 ? (
-                <p className="mt-1 text-sm font-medium text-emerald-700">Everyone has responded!</p>
-              ) : (
-                <ul className="mt-2 flex flex-wrap gap-2">
-                  {noResponseThisWeek.map((player) => (
-                    <li
-                      key={player.id}
-                      className="inline-flex items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-sm text-slate-700 shadow-sm"
-                    >
-                      <span>{player.name}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </div>
+          <SignupsStatusPanels
+            unavailableThisWeek={unavailableThisWeek}
+            noResponseThisWeek={noResponseThisWeek}
+            hasPlayerLoadError={hasPlayerLoadError}
+            onRemoveUnavailable={handleRemoveUnavailable}
+            onSendSmsReminders={handleSendSmsReminders}
+            isSendingReminders={isSendingReminders}
+            reminderFeedback={reminderFeedback}
+          />
 
           {upcomingDates.length === 0 ? (
             <div className="text-center text-gray-500 py-8 bg-white rounded-lg border border-gray-200">
-              {(!settings || settings.availableDays.length === 0)
+              {!settings || settings.availableDays.length === 0
                 ? 'No available playing days configured. Ask an admin to check settings.'
                 : 'Signups are not currently open for any upcoming days.'}
             </div>
           ) : (
-            upcomingDates.map(dateStr => {
-              const daySignups = signups.filter(s => s.date === dateStr);
-              const registered = daySignups.filter(s => s.status === 'registered');
-              const waitlisted = daySignups.filter(s => s.status === 'waitlisted');
+            upcomingDates.map((dateStr) => {
+              const daySignups = signups.filter((s) => s.date === dateStr);
+              const registered = daySignups.filter((s) => s.status === 'registered');
+              const waitlisted = daySignups.filter((s) => s.status === 'waitlisted');
               const isFull = registered.length >= 6;
               const dateObj = new Date(dateStr + 'T12:00:00');
 
               return (
-                <div key={dateStr} className="bg-white rounded-lg border border-gray-200 overflow-hidden shadow-sm">
+                <div
+                  key={dateStr}
+                  className="bg-white rounded-lg border border-gray-200 overflow-hidden shadow-sm"
+                >
                   <div className="bg-gray-50 p-4 border-b border-gray-200 flex justify-between items-center">
                     <div>
-                      <h2 className="text-lg font-bold text-gray-800">{format(dateObj, 'EEEE, MMMM do')}</h2>
+                      <h2 className="text-lg font-bold text-gray-800">
+                        {format(dateObj, 'EEEE, MMMM do')}
+                      </h2>
                       <p className="text-sm text-gray-500">{registered.length}/6 spots filled</p>
                     </div>
                     <button
                       onClick={() => handleSignup(dateStr)}
-                      className={`flex items-center gap-1 px-4 py-2 rounded-md font-medium transition-colors
-                        ${isFull
+                      className={`flex items-center gap-1 px-4 py-2 rounded-md font-medium transition-colors ${
+                        isFull
                           ? 'bg-orange-100 text-orange-700 hover:bg-orange-200'
-                          : 'bg-blue-600 text-white hover:bg-blue-700'}`}
+                          : 'bg-blue-600 text-white hover:bg-blue-700'
+                      }`}
                     >
                       <Plus className="w-4 h-4" />
                       {isFull ? 'Join Waitlist' : 'Sign Up'}
@@ -468,7 +485,10 @@ export default function SignupsPage() {
                     ) : (
                       <ul className="divide-y divide-gray-100">
                         {registered.map((signup, idx) => (
-                          <li key={signup.id} className="flex justify-between items-center p-3 hover:bg-gray-50 transition-colors">
+                          <li
+                            key={signup.id}
+                            className="flex justify-between items-center p-3 hover:bg-gray-50 transition-colors"
+                          >
                             <div className="flex items-center gap-3">
                               <span className="text-gray-400 font-mono w-4">{idx + 1}.</span>
                               <span className="font-medium text-gray-800">{signup.name}</span>
@@ -493,8 +513,13 @@ export default function SignupsPage() {
                       </h3>
                       <ul className="space-y-1">
                         {waitlisted.map((signup, idx) => (
-                          <li key={signup.id} className="flex justify-between items-center text-sm text-gray-600 pl-2">
-                            <span>{idx + 1}. {signup.name}</span>
+                          <li
+                            key={signup.id}
+                            className="flex justify-between items-center text-sm text-gray-600 pl-2"
+                          >
+                            <span>
+                              {idx + 1}. {signup.name}
+                            </span>
                             <button
                               onClick={() => handleDelete(signup.id)}
                               className="text-orange-400 hover:text-orange-600 p-1 rounded hover:bg-orange-100"
@@ -512,121 +537,18 @@ export default function SignupsPage() {
           )}
         </div>
       ) : (
-        /* CLOSED: show countdown timer */
         nextOpenDateTime && (
-          <div className="rounded-lg border border-slate-200 bg-slate-50/80 px-4 py-4 text-slate-700">
-            <div className="mb-3 text-center text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-              Next Week&apos;s Signups Open In
-            </div>
-            <div className="mx-auto grid max-w-2xl grid-cols-4 gap-2 text-center">
-              <div className="rounded-md border border-slate-200/80 bg-white/85 px-2 py-2">
-                <div className="font-mono text-xl font-medium tabular-nums text-slate-700 md:text-2xl">
-                  {countdownDays.toString().padStart(2, '0')}
-                </div>
-                <div className="mt-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
-                  Days
-                </div>
-              </div>
-              <div className="rounded-md border border-slate-200/80 bg-white/85 px-2 py-2">
-                <div className="font-mono text-xl font-medium tabular-nums text-slate-700 md:text-2xl">
-                  {countdownHours.toString().padStart(2, '0')}
-                </div>
-                <div className="mt-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
-                  Hours
-                </div>
-              </div>
-              <div className="rounded-md border border-slate-200/80 bg-white/85 px-2 py-2">
-                <div className="font-mono text-xl font-medium tabular-nums text-slate-700 md:text-2xl">
-                  {countdownMinutes.toString().padStart(2, '0')}
-                </div>
-                <div className="mt-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
-                  Minutes
-                </div>
-              </div>
-              <div className="rounded-md border border-slate-200/80 bg-white/85 px-2 py-2">
-                <div className="font-mono text-xl font-medium tabular-nums text-rose-500 md:text-2xl">
-                  {countdownSeconds.toString().padStart(2, '0')}
-                </div>
-                <div className="mt-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
-                  Seconds
-                </div>
-              </div>
-            </div>
-            <div className="mt-2 text-center">
-              <span className="text-xs font-medium text-slate-500">
-                Opens {format(nextOpenDateTime, 'EEEE, MMMM do')} at {format(nextOpenDateTime, 'h:mm a')}
-              </span>
-            </div>
-          </div>
+          <SignupCountdownCard mode="closed" targetDate={nextOpenDateTime} now={now} />
         )
       )}
 
-      {/* Current Week (bottom section) */}
-      {currentWeekDates.length > 0 && (() => {
-        const currentWeekCards = currentWeekDates
-          .map(dateStr => {
-            let daySignups = signups.filter(s => s.date === dateStr && s.status === 'registered');
-            if (daySignups.length === 0) {
-              const matchPlayers = players.filter(p =>
-                p.matches?.some(m => {
-                  const mDate = m.date.length >= 10 ? m.date.slice(0, 10) : format(new Date(m.date), 'yyyy-MM-dd');
-                  return mDate === dateStr;
-                })
-              );
-              if (matchPlayers.length > 0) {
-                daySignups = matchPlayers.map(p => ({
-                  id: p.id,
-                  player_id: p.id,
-                  name: p.name,
-                  date: dateStr,
-                  status: 'registered' as const,
-                  created_at: '',
-                }));
-              }
-            }
-            return {
-              dateStr,
-              daySignups,
-            };
-          })
-          .filter(({ daySignups }) => daySignups.length > 0);
-
-        if (currentWeekCards.length === 0) return null;
-
-        return (
-          <div className="pt-8 mt-8 border-t border-gray-200">
-            <div className="flex justify-between items-center mb-6">
-              <h2 className="text-xl font-bold text-gray-700">Current Week</h2>
-              <button
-                onClick={() => handleExport(currentWeekSunday, currentWeekDates)}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded border border-slate-200 transition-colors"
-              >
-                <Copy className="w-4 h-4" />
-                <span>Export Current Week</span>
-              </button>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {currentWeekCards.map(({ dateStr, daySignups }) => {
-                const dateObj = new Date(dateStr + 'T12:00:00');
-                return (
-                  <div key={dateStr} className="bg-gray-50 rounded-lg border border-gray-200 p-4 opacity-80">
-                    <h3 className="font-semibold text-gray-800 mb-3">{format(dateObj, 'EEEE, MMM do')}</h3>
-                    <ul className="space-y-1">
-                      {daySignups.map((s, idx) => (
-                        <li key={s.id} className="text-sm text-gray-600 flex items-center">
-                          <span className="text-gray-400 font-mono w-4 mr-2">{idx + 1}.</span>
-                          {s.name}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        );
-      })()}
-
+      <CurrentWeekSignupsSection
+        currentWeekDates={currentWeekDates}
+        currentWeekSunday={currentWeekSunday}
+        signups={signups}
+        players={players}
+        onExport={handleExport}
+      />
     </div>
   );
 }

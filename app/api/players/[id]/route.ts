@@ -2,7 +2,17 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { getDatabase } from '../../../../db/config';
 import { players, matches, weeklySignups, weeklyUnavailable } from '../../../../db/schema';
-import { eq, or, and, isNull } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
+import { normalizePhoneNumber } from '../../../lib/twilio';
+
+async function checkIsAdmin(): Promise<boolean> {
+  try {
+    const cookieStore = await cookies();
+    return cookieStore?.get('admin_token')?.value === 'true';
+  } catch {
+    return false;
+  }
+}
 
 export async function GET(
   request: Request,
@@ -71,10 +81,13 @@ export async function GET(
     );
     const totalMatchTime = processedMatches.length * 40; // Estimate 40 minutes per match
     
+    const isAdmin = await checkIsAdmin();
     const playerWithStats = {
       id: player[0].id,
       name: player[0].name,
       startYear: player[0].startYear,
+      phoneNumber: isAdmin ? (player[0].phoneNumber ?? null) : null,
+      smsOptIn: Boolean(player[0].smsOptIn),
       createdAt: player[0].createdAt?.toISOString() || null,
       matches: processedMatches,
       stats: {
@@ -142,7 +155,9 @@ export async function PUT(
       .update(players)
       .set({
         name: body.name?.trim() || existingPlayer[0].name,
-        startYear: body.startYear !== undefined ? body.startYear : existingPlayer[0].startYear
+        startYear: body.startYear !== undefined ? body.startYear : existingPlayer[0].startYear,
+        phoneNumber: body.phoneNumber !== undefined ? normalizePhoneNumber(body.phoneNumber) : existingPlayer[0].phoneNumber,
+        smsOptIn: body.smsOptIn !== undefined ? Boolean(body.smsOptIn) : existingPlayer[0].smsOptIn,
       })
       .where(and(eq(players.id, playerId), isNull(players.deletedAt)))
       .returning();

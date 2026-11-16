@@ -16,6 +16,8 @@ export interface PlayerStats {
     lastGameDate?: string | null;
     isActive?: boolean | null;
     deletedAt?: string | null;
+    phoneNumber?: string | null;
+    smsOptIn?: boolean;
 
     // Supplemental point metrics from scored games
     pointDifferential: number;
@@ -184,6 +186,8 @@ export async function calculatePlayerStats(
                     ? false
                     : ((player.is_active !== undefined ? player.is_active : player.isActive) === true ? true : null),
                 deletedAt: player.deleted_at ? new Date(player.deleted_at).toISOString() : (player.deletedAt ? new Date(player.deletedAt).toISOString() : null),
+                phoneNumber: (player.phone_number ?? player.phoneNumber ?? null) as string | null,
+                smsOptIn: Boolean(player.sms_opt_in ?? player.smsOptIn ?? false),
 
                 pointDifferential,
                 pointsScored,
@@ -213,6 +217,8 @@ export async function calculatePlayerStats(
                     ? false
                     : ((player.is_active !== undefined ? player.is_active : player.isActive) === true ? true : null),
                 deletedAt: player.deleted_at ? new Date(player.deleted_at).toISOString() : (player.deletedAt ? new Date(player.deletedAt).toISOString() : null),
+                phoneNumber: (player.phone_number ?? player.phoneNumber ?? null) as string | null,
+                smsOptIn: Boolean(player.sms_opt_in ?? player.smsOptIn ?? false),
 
                 pointDifferential: 0,
                 pointsScored: 0,

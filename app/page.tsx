@@ -10,6 +10,7 @@ import { ChatBot } from './components/ChatBot';
 import { FloatingActionButton } from './components/FloatingActionButton';
 import { PlayerSelectorDialog } from './components/PlayerSelectorDialog';
 import { AISummaryPanel } from './components/AISummaryPanel';
+import { AddPlayerModal, type PlayerData } from './components/AddPlayerModal';
 import { useAdmin } from './components/AdminProvider';
 
 interface MatchData {
@@ -19,11 +20,6 @@ interface MatchData {
   teamTwoGamesWon: number;
   date: string;
   gameScores?: Array<{ gameNumber: number; teamOneScore: number; teamTwoScore: number }>;
-}
-
-interface PlayerData {
-  name: string;
-  startYear: number | null;
 }
 
 interface Player {
@@ -267,84 +263,6 @@ export default function DashboardPage() {
       setIsLoading(false);
     }
   };
-
-  // Add Player Modal Component
-  const AddPlayerModal = ({ isOpen, onClose, onSubmit }: { isOpen: boolean; onClose: () => void; onSubmit: (data: PlayerData) => Promise<void> }) => {
-    const [isSubmitting, setIsSubmitting] = useState(false);
-
-    if (!isOpen) return null;
-
-    const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-      e.preventDefault();
-      setIsSubmitting(true);
-
-      const formData = new FormData(e.currentTarget);
-      const name = formData.get('name') as string;
-      const startYear = formData.get('startYear') as string;
-
-      const playerData = {
-        name: name,
-        startYear: startYear ? parseInt(startYear) : null
-      };
-
-      try {
-        await onSubmit(playerData);
-      } finally {
-        setIsSubmitting(false);
-      }
-    };
-
-    return (
-      <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50 p-4">
-        <div className="bg-white rounded-lg p-6 w-full max-w-md">
-          <h2 className="text-xl font-bold mb-4">Add New Player</h2>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <label htmlFor="name" className="block text-sm font-medium text-gray-700">Name</label>
-              <input
-                id="name"
-                name="name"
-                type="text"
-                required
-                className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="Enter player name"
-              />
-            </div>
-            <div className="space-y-2">
-              <label htmlFor="startYear" className="block text-sm font-medium text-gray-700">Start Year (Optional)</label>
-              <input
-                id="startYear"
-                name="startYear"
-                type="number"
-                min="1900"
-                max="2100"
-                className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="e.g., 2024"
-              />
-            </div>
-            <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                onClick={onClose}
-                disabled={isSubmitting}
-                className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
-              >
-                {isSubmitting ? 'Adding...' : 'Add Player'}
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-    );
-  };
-
 
   const handleAddPlayerSubmit = async (playerData: PlayerData) => {
     const submit = async () => {

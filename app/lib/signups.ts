@@ -7,6 +7,10 @@ export interface SignupSettings {
   signupCloseDayOfWeek: number;
   signupCloseTime: string;
   availableDays: string[];
+  smsRemindersEnabled?: boolean;
+  smsRemindersDayOfWeek?: number;
+  smsRemindersTime?: string;
+  smsLastReminderWeek?: string | null;
 }
 
 export const DEFAULT_SIGNUP_SETTINGS: SignupSettings = {
@@ -15,6 +19,13 @@ export const DEFAULT_SIGNUP_SETTINGS: SignupSettings = {
   signupCloseDayOfWeek: 0,
   signupCloseTime: '16:00',
   availableDays: ['Monday', 'Tuesday', 'Thursday'],
+};
+
+export const DEFAULT_SMS_SETTINGS = {
+  smsRemindersEnabled: false,
+  smsRemindersDayOfWeek: 3,
+  smsRemindersTime: '12:00',
+  smsLastReminderWeek: null as string | null,
 };
 
 export function parseAvailableDays(rawAvailableDays: string | null | undefined): string[] {
@@ -234,9 +245,13 @@ export interface PlayerLike {
   id: number;
   name: string;
   lastGameDate?: string | null;
-  isActive?: boolean;
+  isActive?: boolean | null;
   deletedAt?: string | null;
   matches?: Array<{ date: string }>;
+  phone_number?: string | null;
+  phoneNumber?: string | null;
+  sms_opt_in?: boolean | null;
+  smsOptIn?: boolean | null;
 }
 
 export interface SignupLike {

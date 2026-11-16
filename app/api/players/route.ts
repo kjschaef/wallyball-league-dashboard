@@ -1,6 +1,16 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { neon } from '@neondatabase/serverless';
+import { normalizePhoneNumber } from '../../lib/twilio';
+
+async function checkIsAdmin(): Promise<boolean> {
+  try {
+    const cookieStore = await cookies();
+    return cookieStore?.get('admin_token')?.value === 'true';
+  } catch {
+    return false;
+  }
+}
 
 export async function GET() {
   try {
@@ -9,6 +19,7 @@ export async function GET() {
     }
     
     const sql = neon(process.env.DATABASE_URL);
+    const isAdmin = await checkIsAdmin();
     
     // Fetch all players from database
     const allPlayers = await sql`SELECT * FROM players ORDER BY created_at DESC`;
@@ -62,6 +73,8 @@ export async function GET() {
         id: player.id,
         name: player.name,
         startYear: player.start_year,
+        phoneNumber: isAdmin ? (player.phone_number ?? null) : null,
+        smsOptIn: Boolean(player.sms_opt_in),
         createdAt: player.created_at ? new Date(player.created_at).toISOString() : null,
         isActive: player.deleted_at != null || player.is_active === false
           ? false
@@ -109,10 +122,13 @@ export async function POST(request: Request) {
     
     const sql = neon(process.env.DATABASE_URL);
 
+    const normalizedPhone = normalizePhoneNumber(body.phoneNumber);
+    const smsOptIn = Boolean(body.smsOptIn);
+
     // Create new player in database
     const newPlayers = await sql`
-      INSERT INTO players (name, start_year, is_active, created_at)
-      VALUES (${body.name.trim()}, ${body.startYear || new Date().getFullYear()}, true, NOW())
+      INSERT INTO players (name, start_year, phone_number, sms_opt_in, is_active, created_at)
+      VALUES (${body.name.trim()}, ${body.startYear || new Date().getFullYear()}, ${normalizedPhone}, ${smsOptIn}, true, NOW())
       RETURNING *
     `;
 
@@ -123,6 +139,8 @@ export async function POST(request: Request) {
       id: newPlayer.id,
       name: newPlayer.name,
       startYear: newPlayer.start_year,
+      phoneNumber: newPlayer.phone_number ?? null,
+      smsOptIn: Boolean(newPlayer.sms_opt_in),
       createdAt: new Date(newPlayer.created_at).toISOString(),
       isActive: true,
       deletedAt: null,
@@ -182,6 +200,12 @@ export async function PUT(request: Request) {
     const current = existingPlayers[0];
     const newName = body.name !== undefined ? body.name.trim() : current.name;
     const newStartYear = body.startYear !== undefined ? body.startYear : current.start_year;
+    const newPhoneNumber =
+      body.phoneNumber !== undefined
+        ? normalizePhoneNumber(body.phoneNumber)
+        : (current.phone_number ?? null);
+    const newSmsOptIn =
+      body.smsOptIn !== undefined ? Boolean(body.smsOptIn) : Boolean(current.sms_opt_in);
 
     let newIsActive = current.is_active;
     let newDeletedAt = current.deleted_at;
@@ -194,7 +218,7 @@ export async function PUT(request: Request) {
     // Update player in database
     const updatedPlayers = await sql`
       UPDATE players 
-      SET name = ${newName}, start_year = ${newStartYear || null}, is_active = ${newIsActive}, deleted_at = ${newDeletedAt}
+      SET name = ${newName}, start_year = ${newStartYear || null}, phone_number = ${newPhoneNumber}, sms_opt_in = ${newSmsOptIn}, is_active = ${newIsActive}, deleted_at = ${newDeletedAt}
       WHERE id = ${body.id}
       RETURNING *
     `;
@@ -206,6 +230,8 @@ export async function PUT(request: Request) {
       id: updatedPlayer.id,
       name: updatedPlayer.name,
       startYear: updatedPlayer.start_year,
+      phoneNumber: updatedPlayer.phone_number ?? null,
+      smsOptIn: Boolean(updatedPlayer.sms_opt_in),
       createdAt: new Date(updatedPlayer.created_at).toISOString(),
       isActive: updatedPlayer.deleted_at != null || updatedPlayer.is_active === false
         ? false
