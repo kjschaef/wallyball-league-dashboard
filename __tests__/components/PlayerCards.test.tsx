@@ -374,19 +374,83 @@ describe('PlayerCards', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Update' }));
     });
 
-    expect(global.fetch).toHaveBeenCalledWith(
-      '/api/players',
-      expect.objectContaining({
-        method: 'PUT',
-        body: JSON.stringify({
-          id: 1,
-          name: 'Active Alice',
-          startYear: new Date().getFullYear() - 2,
-          phoneNumber: '5559876543',
-          smsOptIn: false,
-          isActive: true,
-        }),
-      })
+    const putCall = (global.fetch as jest.Mock).mock.calls.find(
+      ([url, opts]) => url === '/api/players' && opts?.method === 'PUT'
     );
+    expect(putCall).toBeDefined();
+    expect(JSON.parse(putCall[1].body as string)).toEqual({
+      id: 1,
+      name: 'Active Alice',
+      startYear: new Date().getFullYear() - 2,
+      phoneNumber: '5559876543',
+      smsOptIn: false,
+      isActive: true,
+    });
+  });
+
+  it('omits phoneNumber on unauthenticated Edit submit so masked stored numbers are not wiped', async () => {
+    global.fetch = jest.fn().mockImplementation((url: RequestInfo) => {
+      const requestUrl = String(url);
+      if (requestUrl === '/api/player-stats') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => [
+            {
+              id: 1,
+              name: 'Active Alice',
+              yearsPlayed: 2,
+              record: { wins: 10, losses: 5, totalGames: 15 },
+              winPercentage: 66.7,
+              totalPlayingTime: 20,
+              lastGameDate: new Date().toISOString(),
+              isActive: true,
+              phoneNumber: null,
+              smsOptIn: true,
+            },
+          ],
+        } as Response);
+      }
+      if (requestUrl === '/api/players') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ id: 1, name: 'Active Alice Renamed' }),
+        } as Response);
+      }
+      if (requestUrl === '/api/auth/check') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ isAdmin: false }),
+        } as Response);
+      }
+      return Promise.resolve({ ok: false, status: 404, json: async () => ({}) } as Response);
+    });
+
+    await act(async () => {
+      render(
+        <QueryClientProvider client={queryClient}>
+          <AdminProvider>
+            <PlayerCards />
+          </AdminProvider>
+        </QueryClientProvider>
+      );
+    });
+
+    expect(await screen.findByText('Active Alice')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /edit player/i }));
+
+    const nameInput = await screen.findByLabelText('Name');
+    fireEvent.change(nameInput, { target: { value: 'Active Alice Renamed' } });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+    });
+
+    const putCall = (global.fetch as jest.Mock).mock.calls.find(
+      ([url, opts]) => url === '/api/players' && opts?.method === 'PUT'
+    );
+    expect(putCall).toBeDefined();
+    const sentBody = JSON.parse(putCall[1].body as string);
+    expect(sentBody).not.toHaveProperty('phoneNumber');
+    expect(sentBody.name).toBe('Active Alice Renamed');
   });
 });

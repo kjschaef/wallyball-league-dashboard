@@ -1,4 +1,4 @@
-import { POST } from '@/app/api/notifications/reminders/route';
+import { GET, POST } from '@/app/api/notifications/reminders/route';
 
 const mockSql = jest.fn();
 const mockCookies = {
@@ -199,5 +199,28 @@ describe('POST /api/notifications/reminders', () => {
       reason: 'Reminders already sent for this signup week',
     });
     expect(mockSendTwilioMessage).not.toHaveBeenCalled();
+  });
+
+  it('supports GET handler for Vercel Cron with Bearer CRON_SECRET', async () => {
+    mockSql.mockImplementation((queryType) => {
+      if (queryType === 'settings') return Promise.resolve([baseSettings]);
+      if (queryType === 'players') {
+        return Promise.resolve([
+          { id: 1, name: 'Alice', phone_number: '+15551112222', sms_opt_in: true, is_active: true, deleted_at: null },
+        ]);
+      }
+      return Promise.resolve([]);
+    });
+
+    const res = await GET({
+      url: 'http://localhost/api/notifications/reminders',
+      headers: new Headers({ authorization: 'Bearer cron-secret-123' }),
+    } as Request);
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual(
+      expect.objectContaining({ status: 'success', sentCount: 1 })
+    );
+    expect(mockSendTwilioMessage).toHaveBeenCalledTimes(1);
   });
 });

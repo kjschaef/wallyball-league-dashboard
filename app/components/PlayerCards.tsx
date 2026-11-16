@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Card } from "./ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Button } from "./ui/button";
@@ -18,9 +18,15 @@ export function PlayerCards() {
   const [editIsActive, setEditIsActive] = useState(true);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isInactiveOpen, setIsInactiveOpen] = useState(false);
-  const { requireAdmin } = useAdmin();
+  const { isAdmin, requireAdmin } = useAdmin();
   const queryClient = useQueryClient();
   const authRequiredError = "UNAUTHORIZED";
+
+  useEffect(() => {
+    if (isAdmin) {
+      void queryClient.invalidateQueries({ queryKey: ["/api/player-stats"] });
+    }
+  }, [isAdmin, queryClient]);
 
   const {
     data: playerStats,
@@ -154,12 +160,13 @@ export function PlayerCards() {
     const startYear = formData.get("startYear") as string;
     const phoneNumber = formData.get("phoneNumber") as string;
     const smsOptIn = formData.get("smsOptIn") === "on";
+    const trimmedPhone = phoneNumber ? phoneNumber.trim() : "";
 
     const payload = {
       id: editingPlayer.id,
       name: name.trim(),
       startYear: startYear ? parseInt(startYear, 10) : null,
-      phoneNumber: phoneNumber ? phoneNumber.trim() || null : null,
+      ...(isAdmin || trimmedPhone !== "" ? { phoneNumber: trimmedPhone || null } : {}),
       smsOptIn,
       isActive: editIsActive,
     };
@@ -317,7 +324,11 @@ export function PlayerCards() {
               Edit Player
             </DialogTitle>
           </DialogHeader>
-          <form key={editingPlayer?.id ?? "none"} onSubmit={handleEditSubmit} className="space-y-6">
+          <form
+            key={`${editingPlayer?.id ?? "none"}-${editingPlayer?.phoneNumber ?? ""}`}
+            onSubmit={handleEditSubmit}
+            className="space-y-6"
+          >
             <div className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="name" className="text-sm font-medium text-gray-700">
@@ -357,7 +368,7 @@ export function PlayerCards() {
                   id="phoneNumber"
                   name="phoneNumber"
                   type="tel"
-                  placeholder="+1 555-123-4567"
+                  placeholder={isAdmin ? "+1 555-123-4567" : "Enter phone to update (login to view current)"}
                   defaultValue={editingPlayer?.phoneNumber || ""}
                   className="border-gray-200 focus:border-blue-500 focus:ring-blue-500"
                 />

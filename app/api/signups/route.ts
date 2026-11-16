@@ -3,38 +3,23 @@ import { neon } from '@neondatabase/serverless';
 import { cookies } from 'next/headers';
 import { format } from 'date-fns';
 import {
-  DEFAULT_SIGNUP_SETTINGS,
+  buildSignupSettings,
   getEasternWallTimeNow,
   getSignupCycleState,
   getSunday,
   isDateInSignupWeek,
-  parseAvailableDays,
-  type SignupSettings,
+  type SignupSettingsRow,
 } from '../../lib/signups';
-import { promoteNextWaitlistedPlayer } from '../../lib/signups-db';
+import {
+  isMissingWeeklyUnavailableTable,
+  promoteNextWaitlistedPlayer,
+} from '../../lib/signups-db';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-type SignupSettingsRow = {
-  signup_open_day_of_week: number | null;
-  signup_open_time: string | null;
-  signup_close_day_of_week: number | null;
-  signup_close_time: string | null;
-  available_days: string | null;
-};
-
 const WEEKLY_UNAVAILABLE_MIGRATION_ERROR =
   'Weekly unavailable signups are unavailable until the latest database migrations are applied';
-
-function isMissingWeeklyUnavailableTable(error: unknown) {
-  if (!error || typeof error !== 'object') {
-    return false;
-  }
-
-  const pgError = error as { code?: string; message?: string };
-  return pgError.code === '42P01' && (pgError.message ?? '').includes('weekly_unavailable');
-}
 
 function parsePositiveInteger(value: unknown): number | null {
   if (value === undefined || value === null) return null;
@@ -54,18 +39,6 @@ function sanitizeIsoDate(value: unknown): string | null {
   }
   const match = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   return match ? `${match[1]}-${match[2]}-${match[3]}` : null;
-}
-
-function buildSignupSettings(settingsRows: SignupSettingsRow[]): SignupSettings {
-  return settingsRows.length > 0
-    ? {
-        signupOpenDayOfWeek: settingsRows[0].signup_open_day_of_week ?? DEFAULT_SIGNUP_SETTINGS.signupOpenDayOfWeek,
-        signupOpenTime: settingsRows[0].signup_open_time ?? DEFAULT_SIGNUP_SETTINGS.signupOpenTime,
-        signupCloseDayOfWeek: settingsRows[0].signup_close_day_of_week ?? DEFAULT_SIGNUP_SETTINGS.signupCloseDayOfWeek,
-        signupCloseTime: settingsRows[0].signup_close_time ?? DEFAULT_SIGNUP_SETTINGS.signupCloseTime,
-        availableDays: parseAvailableDays(settingsRows[0].available_days),
-      }
-    : DEFAULT_SIGNUP_SETTINGS;
 }
 
 // Retention policy: automatically clean up signups and unavailable records older than 14 days (2 weeks)

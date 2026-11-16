@@ -2,12 +2,11 @@ import { NextResponse } from 'next/server';
 import { neon } from '@neondatabase/serverless';
 import { addDays, format } from 'date-fns';
 import {
-  DEFAULT_SIGNUP_SETTINGS,
+  buildSignupSettings,
   getCurrentWeekDates,
   getEasternWallTimeNow,
   getSignupCycleState,
-  parseAvailableDays,
-  type SignupSettings,
+  type SignupSettingsRow,
 } from '../../../lib/signups';
 import {
   addPlayerSignupForDate,
@@ -26,33 +25,11 @@ import {
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-type SignupSettingsRow = {
-  signup_open_day_of_week: number | null;
-  signup_open_time: string | null;
-  signup_close_day_of_week: number | null;
-  signup_close_time: string | null;
-  available_days: string | null;
-};
-
 function twimlResponse(message: string, status = 200): NextResponse {
   return new NextResponse(
     `<Response><Message>${escapeTwiml(message)}</Message></Response>`,
     { status, headers: { 'Content-Type': 'application/xml' } }
   );
-}
-
-function buildSignupSettings(settingsRows: SignupSettingsRow[]): SignupSettings {
-  if (settingsRows.length === 0) {
-    return DEFAULT_SIGNUP_SETTINGS;
-  }
-  const row = settingsRows[0];
-  return {
-    signupOpenDayOfWeek: row.signup_open_day_of_week ?? DEFAULT_SIGNUP_SETTINGS.signupOpenDayOfWeek,
-    signupOpenTime: row.signup_open_time ?? DEFAULT_SIGNUP_SETTINGS.signupOpenTime,
-    signupCloseDayOfWeek: row.signup_close_day_of_week ?? DEFAULT_SIGNUP_SETTINGS.signupCloseDayOfWeek,
-    signupCloseTime: row.signup_close_time ?? DEFAULT_SIGNUP_SETTINGS.signupCloseTime,
-    availableDays: parseAvailableDays(row.available_days),
-  };
 }
 
 function verifyWebhookRequest(

@@ -4,7 +4,7 @@ import { sendTwilioMessage } from './twilio';
 export type SqlRow = Record<string, unknown>;
 export type NeonSql = (strings: TemplateStringsArray, ...values: unknown[]) => Promise<SqlRow[]>;
 
-function isMissingWeeklyUnavailableTable(error: unknown): boolean {
+export function isMissingWeeklyUnavailableTable(error: unknown): boolean {
   if (!error || typeof error !== 'object') {
     return false;
   }

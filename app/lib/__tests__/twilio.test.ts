@@ -1,10 +1,10 @@
 import crypto from 'crypto';
 import {
   normalizePhoneNumber,
+  parseOptionalPhoneInput,
   validateTwilioWebhookSignature,
   sendTwilioMessage,
   parseSmsCommand,
-  parseSmsResponse,
 } from '../twilio';
 
 describe('twilio utilities', () => {
@@ -33,6 +33,27 @@ describe('twilio utilities', () => {
 
     it('preserves international 10-15 digit numbers with leading plus', () => {
       expect(normalizePhoneNumber('+44 20 7946 0958')).toBe('+442079460958');
+    });
+  });
+
+  describe('parseOptionalPhoneInput', () => {
+    it('preserves undefined and maps empty or null to null', () => {
+      expect(parseOptionalPhoneInput(undefined)).toEqual({ ok: true, value: undefined });
+      expect(parseOptionalPhoneInput(null)).toEqual({ ok: true, value: null });
+      expect(parseOptionalPhoneInput('')).toEqual({ ok: true, value: null });
+      expect(parseOptionalPhoneInput('   ')).toEqual({ ok: true, value: null });
+    });
+
+    it('normalizes valid phone numbers and rejects malformed non-empty strings', () => {
+      expect(parseOptionalPhoneInput('(555) 123-4567')).toEqual({ ok: true, value: '+15551234567' });
+      expect(parseOptionalPhoneInput('12345')).toEqual({
+        ok: false,
+        error: 'Invalid phone number format',
+      });
+      expect(parseOptionalPhoneInput(12345)).toEqual({
+        ok: false,
+        error: 'Invalid phone number format',
+      });
     });
   });
 
@@ -233,15 +254,6 @@ describe('twilio utilities', () => {
       expect(parseSmsCommand('DROP FRI', openDates)).toBeNull();
       expect(parseSmsCommand('ADD', openDates)).toBeNull();
       expect(parseSmsCommand('2 -1', openDates)).toBeNull();
-    });
-  });
-
-  describe('parseSmsResponse compatibility wrapper', () => {
-    it('maps set, all, and none commands into rsvpIn/rsvpOut', () => {
-      expect(parseSmsResponse('1 3', 3)).toEqual({ rsvpIn: [0, 2], rsvpOut: [1] });
-      expect(parseSmsResponse('ALL', 3)).toEqual({ rsvpIn: [0, 1, 2], rsvpOut: [] });
-      expect(parseSmsResponse('NONE', 3)).toEqual({ rsvpIn: [], rsvpOut: [0, 1, 2] });
-      expect(parseSmsResponse('+2', 3)).toBeNull();
     });
   });
 });

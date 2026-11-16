@@ -1,8 +1,8 @@
 import crypto from 'crypto';
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { neon } from '@neondatabase/serverless';
 import { addDays, format } from 'date-fns';
+import { isAdminRequest } from '../../../lib/auth';
 import {
   DEFAULT_SIGNUP_SETTINGS,
   DEFAULT_SMS_SETTINGS,
@@ -87,13 +87,8 @@ function verifyBearerCronSecret(authHeader: string | null, secret: string | unde
 }
 
 async function isAuthorizedRequest(request: Request): Promise<boolean> {
-  try {
-    const cookieStore = await cookies();
-    if (cookieStore.get('admin_token')?.value === 'true') {
-      return true;
-    }
-  } catch {
-    // Ignore cookie access errors and fall back to bearer check.
+  if (await isAdminRequest()) {
+    return true;
   }
 
   return verifyBearerCronSecret(request.headers.get('authorization'), process.env.CRON_SECRET);
@@ -149,6 +144,10 @@ function buildLastGameDateMap(matches: Array<Record<string, unknown>>): Map<numb
     result.set(playerId, value.iso);
   });
   return result;
+}
+
+export async function GET(request: Request) {
+  return POST(request);
 }
 
 export async function POST(request: Request) {

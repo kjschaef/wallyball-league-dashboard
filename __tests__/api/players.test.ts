@@ -214,6 +214,14 @@ describe('/api/players', () => {
       expect(data.smsOptIn).toBe(true);
     });
 
+    it('returns 400 if phoneNumber is malformed', async () => {
+      const response = await POST({
+        json: async () => ({ name: 'Dana', phoneNumber: '123' }),
+      } as Request);
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toEqual({ error: 'Invalid phone number format' });
+    });
+
     it('returns 400 if name is missing', async () => {
       const request = {
         json: async () => ({ startYear: 2024 }),
@@ -309,6 +317,14 @@ describe('/api/players', () => {
       expect(data.deletedAt).toBeNull();
       expect(updateValues).toContain(true);
       expect(updateValues).toContain(null);
+    });
+
+    it('returns 400 if phoneNumber is malformed on PUT', async () => {
+      const response = await PUT({
+        json: async () => ({ id: 1, phoneNumber: 'invalid-phone' }),
+      } as Request);
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toEqual({ error: 'Invalid phone number format' });
     });
 
     it('returns 404 if player not found', async () => {
@@ -407,6 +423,14 @@ describe('/api/players', () => {
       const response = await DELETE(request);
       expect(response.status).toBe(200);
       expect(deleteExecuted).toBe(true);
+    });
+
+    it('returns 400 if phoneNumber is malformed on PUT', async () => {
+      const response = await PUT({
+        json: async () => ({ id: 1, phoneNumber: 'invalid-phone' }),
+      } as Request);
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toEqual({ error: 'Invalid phone number format' });
     });
 
     it('returns 404 if player not found', async () => {

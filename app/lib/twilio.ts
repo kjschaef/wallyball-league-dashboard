@@ -81,6 +81,34 @@ export function normalizePhoneNumber(raw: string | null | undefined): string | n
 }
 
 /**
+ * Validates and normalizes an optional phone number payload field.
+ * Preserves undefined (omitted) and maps null or empty strings to null,
+ * while rejecting malformed non-empty inputs.
+ */
+export function parseOptionalPhoneInput(
+  raw: unknown
+): { ok: true; value: string | null | undefined } | { ok: false; error: string } {
+  if (raw === undefined) {
+    return { ok: true, value: undefined };
+  }
+  if (raw === null) {
+    return { ok: true, value: null };
+  }
+  if (typeof raw !== 'string') {
+    return { ok: false, error: 'Invalid phone number format' };
+  }
+  const trimmed = raw.trim();
+  if (trimmed === '') {
+    return { ok: true, value: null };
+  }
+  const normalized = normalizePhoneNumber(trimmed);
+  if (!normalized) {
+    return { ok: false, error: 'Invalid phone number format' };
+  }
+  return { ok: true, value: normalized };
+}
+
+/**
  * Validates a Twilio webhook request signature using HMAC-SHA1 and constant-time comparison.
  */
 export function validateTwilioWebhookSignature(
@@ -187,6 +215,21 @@ function resolveDayToken(
   return null;
 }
 
+function applyModifyAction(
+  action: 'add' | 'drop',
+  idx: number,
+  adds: Set<number>,
+  drops: Set<number>
+): void {
+  if (action === 'add') {
+    adds.add(idx);
+    drops.delete(idx);
+  } else {
+    drops.add(idx);
+    adds.delete(idx);
+  }
+}
+
 function parseModifyTokens(
   tokens: string[],
   openDatesCount: number,
@@ -222,13 +265,7 @@ function parseModifyTokens(
         return null;
       }
       currentAction = action;
-      if (action === 'add') {
-        adds.add(idx);
-        drops.delete(idx);
-      } else {
-        drops.add(idx);
-        adds.delete(idx);
-      }
+      applyModifyAction(action, idx, adds, drops);
       continue;
     }
 
@@ -241,13 +278,7 @@ function parseModifyTokens(
       return null;
     }
 
-    if (currentAction === 'add') {
-      adds.add(idx);
-      drops.delete(idx);
-    } else {
-      drops.add(idx);
-      adds.delete(idx);
-    }
+    applyModifyAction(currentAction, idx, adds, drops);
   }
 
   if (adds.size === 0 && drops.size === 0) {
@@ -360,42 +391,4 @@ export function parseSmsCommand(body: string, openDates: string[]): SmsCommand |
     kind: 'set',
     selectedIndices: Array.from(selected).sort((a, b) => a - b),
   };
-}
-
-/**
- * Compatibility helper mapping full-week RSVP commands into rsvpIn and rsvpOut index arrays.
- */
-export function parseSmsResponse(
-  body: string,
-  openDatesOrCount: string[] | number
-): { rsvpIn: number[]; rsvpOut: number[] } | null {
-  const openDates =
-    typeof openDatesOrCount === 'number'
-      ? Array.from({ length: openDatesOrCount }, (_, i) => {
-          const day = String(5 + i).padStart(2, '0');
-          return `2026-01-${day}`;
-        })
-      : openDatesOrCount;
-
-  const cmd = parseSmsCommand(body, openDates);
-  if (!cmd) {
-    return null;
-  }
-
-  const allIndices = Array.from({ length: openDates.length }, (_, i) => i);
-  if (cmd.kind === 'all') {
-    return { rsvpIn: allIndices, rsvpOut: [] };
-  }
-  if (cmd.kind === 'none') {
-    return { rsvpIn: [], rsvpOut: allIndices };
-  }
-  if (cmd.kind === 'set') {
-    const inSet = new Set(cmd.selectedIndices);
-    return {
-      rsvpIn: cmd.selectedIndices,
-      rsvpOut: allIndices.filter((i) => !inSet.has(i)),
-    };
-  }
-
-  return null;
 }

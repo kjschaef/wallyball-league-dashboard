@@ -1,16 +1,7 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { neon } from '@neondatabase/serverless';
-import { normalizePhoneNumber } from '../../lib/twilio';
-
-async function checkIsAdmin(): Promise<boolean> {
-  try {
-    const cookieStore = await cookies();
-    return cookieStore?.get('admin_token')?.value === 'true';
-  } catch {
-    return false;
-  }
-}
+import { parseOptionalPhoneInput } from '../../lib/twilio';
+import { isAdminRequest } from '../../lib/auth';
 
 export async function GET() {
   try {
@@ -19,7 +10,7 @@ export async function GET() {
     }
     
     const sql = neon(process.env.DATABASE_URL);
-    const isAdmin = await checkIsAdmin();
+    const isAdmin = await isAdminRequest();
     
     // Fetch all players from database
     const allPlayers = await sql`SELECT * FROM players ORDER BY created_at DESC`;
@@ -102,9 +93,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const cookieStore = await cookies();
-    const isAdmin = cookieStore.get('admin_token')?.value === 'true';
-    if (!isAdmin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!(await isAdminRequest())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = await request.json();
     
@@ -116,13 +105,18 @@ export async function POST(request: Request) {
       );
     }
 
+    const phoneResult = parseOptionalPhoneInput(body.phoneNumber);
+    if (!phoneResult.ok) {
+      return NextResponse.json({ error: phoneResult.error }, { status: 400 });
+    }
+
     if (!process.env.DATABASE_URL) {
       throw new Error('Database URL not configured');
     }
     
     const sql = neon(process.env.DATABASE_URL);
 
-    const normalizedPhone = normalizePhoneNumber(body.phoneNumber);
+    const normalizedPhone = phoneResult.value ?? null;
     const smsOptIn = Boolean(body.smsOptIn);
 
     // Create new player in database
@@ -161,9 +155,7 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const cookieStore = await cookies();
-    const isAdmin = cookieStore.get('admin_token')?.value === 'true';
-    if (!isAdmin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!(await isAdminRequest())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = await request.json();
     
@@ -180,6 +172,11 @@ export async function PUT(request: Request) {
         { error: 'Player name cannot be empty' },
         { status: 400 }
       );
+    }
+
+    const phoneResult = parseOptionalPhoneInput(body.phoneNumber);
+    if (!phoneResult.ok) {
+      return NextResponse.json({ error: phoneResult.error }, { status: 400 });
     }
 
     if (!process.env.DATABASE_URL) {
@@ -201,9 +198,7 @@ export async function PUT(request: Request) {
     const newName = body.name !== undefined ? body.name.trim() : current.name;
     const newStartYear = body.startYear !== undefined ? body.startYear : current.start_year;
     const newPhoneNumber =
-      body.phoneNumber !== undefined
-        ? normalizePhoneNumber(body.phoneNumber)
-        : (current.phone_number ?? null);
+      phoneResult.value !== undefined ? phoneResult.value : (current.phone_number ?? null);
     const newSmsOptIn =
       body.smsOptIn !== undefined ? Boolean(body.smsOptIn) : Boolean(current.sms_opt_in);
 
@@ -251,9 +246,7 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const cookieStore = await cookies();
-    const isAdmin = cookieStore.get('admin_token')?.value === 'true';
-    if (!isAdmin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!(await isAdminRequest())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const url = new URL(request.url);
     const id = url.searchParams.get('id');
