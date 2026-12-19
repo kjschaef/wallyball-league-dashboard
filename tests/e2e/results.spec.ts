@@ -29,33 +29,22 @@ test.describe('Results Flow', () => {
     await expect(page.getByRole('heading', { name: 'Match History' })).toBeVisible();
   });
 
-  test('should render inactive players in a collapsed subsection that toggles on click', async ({ page }) => {
-    // Check for Lifetime Player Statistics section
+  test('should render player career cards and collapsible inactive players subsection', async ({ page }) => {
     await expect(page.getByRole('heading', { name: 'Lifetime Player Statistics' })).toBeVisible();
 
-    // Check that active players have mark inactive button
-    const markInactiveBtn = page.getByRole('button', { name: /mark player inactive/i }).first();
-    if (await markInactiveBtn.isVisible()) {
-      await expect(markInactiveBtn).toBeVisible();
+    const dossierBtn = page.getByRole('button', { name: /Dossier/i }).first();
+    if (await dossierBtn.isVisible()) {
+      await expect(dossierBtn).toBeVisible();
     }
 
-    // Check for Inactive Players toggle button
+    // Guests should not see destructive/admin controls
+    await expect(page.getByRole('button', { name: /mark player inactive/i })).toHaveCount(0);
+
     const inactiveToggle = page.getByRole('button', { name: /Inactive Players/i });
     if (await inactiveToggle.isVisible()) {
-      // Should be collapsed initially
       await expect(inactiveToggle).toHaveAttribute('aria-expanded', 'false');
-
-      // Click to expand
       await inactiveToggle.click();
       await expect(inactiveToggle).toHaveAttribute('aria-expanded', 'true');
-
-      // Inactive players should have mark active button
-      const markActiveBtn = page.getByRole('button', { name: /mark player active/i }).first();
-      if (await markActiveBtn.isVisible()) {
-        await expect(markActiveBtn).toBeVisible();
-      }
-
-      // Click to collapse again
       await inactiveToggle.click();
       await expect(inactiveToggle).toHaveAttribute('aria-expanded', 'false');
     }

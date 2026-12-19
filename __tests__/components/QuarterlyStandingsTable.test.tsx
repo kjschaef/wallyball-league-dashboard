@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { QuarterlyStandingsTable } from '@/app/components/QuarterlyStandingsTable';
 
@@ -36,6 +36,29 @@ describe('QuarterlyStandingsTable Component', () => {
     expect(screen.getByText('Charlie')).toBeInTheDocument();
     expect(screen.getByText('33.3%')).toBeInTheDocument();
     expect(screen.getByText('3 Active Players')).toBeInTheDocument();
+  });
+
+  it('supports row click cross-filtering and dossier Bio button', async () => {
+    const onSelectPlayer = jest.fn();
+    const onOpenDossier = jest.fn();
+
+    await act(async () => {
+      render(
+        <QuarterlyStandingsTable
+          season="current"
+          onSelectPlayer={onSelectPlayer}
+          onOpenDossier={onOpenDossier}
+        />
+      );
+    });
+
+    fireEvent.click(screen.getByText('Alice'));
+    expect(onSelectPlayer).toHaveBeenCalledWith(1);
+
+    const bioButtons = screen.getAllByRole('button', { name: 'Bio' });
+    fireEvent.click(bioButtons[1]);
+    expect(onOpenDossier).toHaveBeenCalledWith(2);
+    expect(onSelectPlayer).toHaveBeenCalledTimes(1);
   });
 
   it('respects 50-game minimum when at least one player has 50+ games and showAllPlayers is false', async () => {

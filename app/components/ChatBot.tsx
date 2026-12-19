@@ -23,6 +23,7 @@ interface ChatBotProps {
   isOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
   initialMessage?: string;
+  hideFloatingTrigger?: boolean;
 }
 
 export function ChatBot({
@@ -31,6 +32,7 @@ export function ChatBot({
   isOpen: controlledIsOpen,
   onOpenChange: setControlledIsOpen,
   initialMessage,
+  hideFloatingTrigger = false,
 }: ChatBotProps) {
   const { isAdmin, login } = useAdmin();
   const [internalIsOpen, setInternalIsOpen] = useState(false);
@@ -188,7 +190,7 @@ export function ChatBot({
       setDefaultMessages([
         {
           role: 'assistant',
-          content: `Hi! I'm your volleyball team assistant. I have access to data for ${chatStatus.playerCount} players and the official wallyball rulebook.\n\nI can help you with:\n- Player performance analysis\n- Team matchup suggestions\n- Answering questions about wallyball rules\n- Logging today's matches from a whiteboard photo (tap “Log today's matches” below)\n\nFor example, try asking:\n- "Who are the top players?"\n- "Suggest balanced teams for today"\n- "What are the rules around hitting the backwall in regular play?"`,
+          content: `Hi! I'm CFA Coach AI, your wallyball league assistant. I have access to data for ${chatStatus.playerCount} players and the official wallyball rulebook.\n\nI can help you with:\n- Player performance analysis\n- Team matchup suggestions\n- Answering questions about wallyball rules\n- Logging today's matches from a whiteboard photo (tap “Log today's matches” below)\n\nFor example, try asking:\n- "Who are the top players?"\n- "Suggest balanced teams for today"\n- "What are the rules around hitting the backwall in regular play?"`,
           timestamp: new Date().toISOString(),
           type: 'welcome',
         },
@@ -454,27 +456,29 @@ export function ChatBot({
   return (
     <>
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
-        <DialogTrigger asChild>
-          <Button
-            className="fixed bottom-20 right-20 sm:bottom-6 sm:right-28 h-14 w-14 rounded-full shadow-lg z-50 bg-gray-900 hover:bg-gray-800 transition-all duration-200 transform hover:scale-105"
-            size="icon"
-            aria-label="Chat Assistant"
-          >
-            <MessageCircle className="h-6 w-6" />
-          </Button>
-        </DialogTrigger>
-        <DialogContent className="max-w-2xl h-[600px] flex flex-col">
-          <DialogHeader>
-            <DialogTitle className="flex items-center justify-between pr-6">
-              <div className="flex items-center gap-2">
-                <Bot className="h-5 w-5" />
-                Volleyball Team Assistant
+        {!hideFloatingTrigger && (
+          <DialogTrigger asChild>
+            <Button
+              className="fixed bottom-20 right-20 sm:bottom-6 sm:right-28 h-14 w-14 rounded-full z-50 bg-[#191D23] hover:bg-[#191D23]/90 text-[#F59E0B]"
+              size="icon"
+              aria-label="Chat Assistant"
+            >
+              <MessageCircle className="h-6 w-6" />
+            </Button>
+          </DialogTrigger>
+        )}
+        <DialogContent className="max-w-2xl h-[620px] flex flex-col p-0 overflow-hidden gap-0">
+          <DialogHeader className="bg-[#191D23] text-white px-5 py-4 border-b-2 border-[#191D23]">
+            <DialogTitle className="flex items-center justify-between pr-8 text-white">
+              <div className="flex items-center gap-2 font-display font-extrabold">
+                <Bot className="h-5 w-5 text-[#F59E0B]" />
+                <span>CFA Coach AI</span>
               </div>
               {!isAdmin && (
                 <Button
                   size="sm"
                   variant="outline"
-                  className="text-xs h-7 px-2 border-amber-300 text-amber-800 bg-amber-50 hover:bg-amber-100"
+                  className="text-xs h-7 px-2.5 border-[#F59E0B] text-[#F59E0B] bg-transparent hover:bg-[#F59E0B] hover:text-[#191D23] font-bold"
                   onClick={login}
                 >
                   Admin Login
@@ -483,7 +487,7 @@ export function ChatBot({
             </DialogTitle>
           </DialogHeader>
 
-          <div className="flex-1 flex flex-col min-h-0">
+          <div className="flex-1 flex flex-col min-h-0 bg-[#FAF7F2]">
             <ChatBotMessageList
               messages={messages}
               isLoading={isLoading}
@@ -503,7 +507,7 @@ export function ChatBot({
               messagesEndRef={messagesEndRef}
             />
 
-            <div className="border-t p-4">
+            <div className="border-t-2 border-[#191D23] bg-white p-4">
               <ChatBotQuickActions
                 isLoading={isLoading}
                 onQuickAction={handleQuickAction}
@@ -514,7 +518,7 @@ export function ChatBot({
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyPress={handleKeyPress}
-                  placeholder="Ask about player performance or team suggestions..."
+                  placeholder="Ask about player performance, rules, or matchups..."
                   disabled={isLoading}
                   className="flex-1"
                 />

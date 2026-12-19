@@ -36,6 +36,14 @@ test.describe('Dashboard Two-Column Split & Power Rankings', () => {
     await expect(eloBtn).toBeVisible();
     await eloBtn.click();
     await expect(eloBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Verify clicking a standings row highlights the chart and shows the Clear focus chip
+    const firstPlayerRow = leftCol.locator('tbody tr').first();
+    await firstPlayerRow.click();
+    const clearFocusBtn = page.getByRole('button', { name: /Clear focus/i });
+    await expect(clearFocusBtn).toBeVisible();
+    await clearFocusBtn.click();
+    await expect(clearFocusBtn).not.toBeVisible();
   });
 
   test('supports 1-tap switching between Season Race and Power Rankings on mobile', async ({ page }) => {

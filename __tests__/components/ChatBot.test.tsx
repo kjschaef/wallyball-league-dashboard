@@ -63,7 +63,7 @@ describe('ChatBot Component', () => {
     expect(trigger).toBeInTheDocument();
 
     fireEvent.click(trigger);
-    expect(await screen.findByText('Volleyball Team Assistant')).toBeInTheDocument();
+    expect(await screen.findByText('CFA Coach AI')).toBeInTheDocument();
   });
 
   it('displays Admin Login button in header when user is not admin', async () => {

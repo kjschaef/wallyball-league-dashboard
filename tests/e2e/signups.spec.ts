@@ -36,8 +36,7 @@ test.describe('Signups Flow', () => {
       // as there may be multiple cards we use .first()
       const signUpButton = page.getByRole('button', { name: 'Sign Up' }).first();
       const waitlistButton = page.getByRole('button', { name: 'Join Waitlist' }).first();
-      // Only require them if the dates list isn't empty, so resolving the promise loosely
-      const hasCards = await page.locator('.bg-white.rounded-lg.border.border-gray-200').count() > 0;
+      const hasCards = await page.getByText('3v3 Court Sheet').count() > 0;
       if (hasCards) {
         const isSignUpVisible = await signUpButton.isVisible();
         const isWaitlistVisible = await waitlistButton.isVisible();

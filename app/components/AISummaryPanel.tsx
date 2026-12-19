@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { SparklesIcon, ChevronDownIcon, ChevronUpIcon } from '@heroicons/react/24/solid';
+import { ChevronDown, ChevronUp, ArrowRight } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 
 interface AISummaryPanelProps {
@@ -26,7 +26,7 @@ export function AISummaryPanel({ onAskAI }: AISummaryPanelProps) {
                     }
                 }
             } catch (error) {
-                console.error('Failed to fetch AI summary:', error);
+                console.error('Failed to fetch daily summary:', error);
             } finally {
                 if (!ignore) {
                     setLoading(false);
@@ -43,15 +43,14 @@ export function AISummaryPanel({ onAskAI }: AISummaryPanelProps) {
 
     if (loading) {
         return (
-            <div className="bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 p-0.5 rounded-lg shadow-md animate-pulse">
-                <div className="bg-white rounded-md p-3 sm:p-4 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                        <SparklesIcon className="h-5 w-5 text-purple-600" />
-                        <span className="text-sm font-bold text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-pink-600 uppercase tracking-wide">
-                            AI League Report
-                        </span>
-                    </div>
-                    <span className="text-gray-400 text-xs sm:text-sm">Generating daily summary...</span>
+            <div className="scoreboard-panel shadow-[3px_3px_0_#1D4ED8] px-4 py-3.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                    <span className="inline-block px-2 py-0.5 rounded text-xs font-extrabold uppercase tracking-wider bg-[#F59E0B] text-[#191D23]">
+                        Gym Notes
+                    </span>
+                    <span className="text-slate-300 text-xs sm:text-sm animate-pulse">
+                        Generating daily summary...
+                    </span>
                 </div>
             </div>
         );
@@ -60,48 +59,49 @@ export function AISummaryPanel({ onAskAI }: AISummaryPanelProps) {
     if (!summary) return null;
 
     return (
-        <div className="bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 p-0.5 rounded-lg shadow-md">
-            <div className="bg-white rounded-md p-3 sm:p-4">
-                <button
-                    type="button"
-                    onClick={() => setIsExpanded((prev) => !prev)}
-                    aria-expanded={isExpanded}
-                    aria-controls="ai-summary-content"
-                    className="w-full flex items-center justify-between text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-sm"
-                >
-                    <div className="flex items-center gap-2">
-                        <SparklesIcon className="h-5 w-5 text-purple-600" />
-                        <h2 className="text-sm font-bold text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-pink-600 uppercase tracking-wide">
-                            AI League Report
-                        </h2>
-                    </div>
-                    <div className="flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800">
-                        <span>{isExpanded ? 'Collapse' : 'Expand summary'}</span>
-                        {isExpanded ? (
-                            <ChevronUpIcon className="h-4 w-4" aria-hidden="true" />
-                        ) : (
-                            <ChevronDownIcon className="h-4 w-4" aria-hidden="true" />
-                        )}
-                    </div>
-                </button>
+        <div className="scoreboard-panel shadow-[3px_3px_0_#1D4ED8] p-3.5 sm:p-4">
+            <button
+                type="button"
+                onClick={() => setIsExpanded((prev) => !prev)}
+                aria-expanded={isExpanded}
+                aria-controls="ai-summary-content"
+                className="w-full flex items-center justify-between gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] rounded-sm"
+            >
+                <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                    <span className="inline-block px-2 py-0.5 rounded text-xs font-extrabold uppercase tracking-wider bg-[#F59E0B] text-[#191D23] shrink-0">
+                        Gym Notes
+                    </span>
+                    <span className="text-sm font-bold text-[#FAF7F2] truncate">
+                        Daily League Recap &amp; Standings Briefing
+                    </span>
+                </div>
+                <div className="flex items-center gap-1 text-xs font-bold text-[#F59E0B] hover:text-amber-300 shrink-0">
+                    <span>{isExpanded ? 'Collapse' : 'Expand summary'}</span>
+                    {isExpanded ? (
+                        <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                        <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                    )}
+                </div>
+            </button>
 
-                {isExpanded && (
-                    <div id="ai-summary-content" className="pt-3 border-t border-gray-100 mt-3">
-                        <div className="prose prose-sm max-w-none text-gray-700 mb-3">
-                            <ReactMarkdown>{summary}</ReactMarkdown>
-                        </div>
-                        {onAskAI && (
-                            <button
-                                type="button"
-                                onClick={onAskAI}
-                                className="text-xs font-medium text-indigo-600 hover:text-indigo-800 flex items-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 rounded"
-                            >
-                                Read full report <span aria-hidden="true">&rarr;</span>
-                            </button>
-                        )}
+            {isExpanded && (
+                <div id="ai-summary-content" className="pt-3.5 border-t border-white/15 mt-3.5 space-y-3">
+                    <div className="prose prose-sm prose-invert max-w-none text-slate-200 leading-relaxed">
+                        <ReactMarkdown>{summary}</ReactMarkdown>
                     </div>
-                )}
-            </div>
+                    {onAskAI && (
+                        <button
+                            type="button"
+                            onClick={onAskAI}
+                            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F59E0B] hover:text-amber-300 hover:underline transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] rounded"
+                        >
+                            <span>Read full report</span>
+                            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                    )}
+                </div>
+            )}
         </div>
     );
 }
