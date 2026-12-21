@@ -342,7 +342,7 @@ export function RecordMatchModal({ isOpen, onClose, onSubmit, suggestedTeams, pr
 
   return (
     <div className="fixed inset-0 bg-[#191D23]/65 backdrop-blur-[1px] flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-[12px] border-2 border-[#191D23] shadow-[4px_4px_0_#191D23] max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+      <div className="bg-white rounded-[12px] border-2 border-[#191D23] shadow-[4px_4px_0_#191D23] max-w-2xl w-full max-h-[90vh] overflow-y-auto overflow-x-hidden">
         {/* Header */}
         <div className="bg-[#191D23] text-white p-5 border-b-2 border-[#191D23]">
           <div className="flex items-center justify-between gap-2">
@@ -372,14 +372,14 @@ export function RecordMatchModal({ isOpen, onClose, onSubmit, suggestedTeams, pr
           {/* Date */}
           <div className="space-y-1.5">
             <label htmlFor="match-date" className="block text-xs font-bold uppercase tracking-wider text-[#525866]">Date</label>
-            <div className="relative">
-              <CalendarIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 text-[#525866] h-4 w-4" />
+            <div className="flex items-center gap-2 w-full min-w-0 max-w-full px-3 py-2 border-[1.5px] border-[#191D23] bg-[#FAF7F2] rounded-md focus-within:ring-2 focus-within:ring-[#1D4ED8] overflow-hidden">
+              <CalendarIcon className="text-[#525866] h-4 w-4 shrink-0 pointer-events-none" />
               <input
                 id="match-date"
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full pl-9 pr-4 py-2.5 border-[1.5px] border-[#191D23] bg-[#FAF7F2] rounded-md font-mono font-semibold text-sm text-[#191D23] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                className="block flex-1 min-w-0 w-full max-w-full appearance-none bg-transparent border-0 p-0 font-mono font-semibold text-sm text-[#191D23] text-left focus:outline-none"
                 required
               />
             </div>
