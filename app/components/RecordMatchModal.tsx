@@ -96,14 +96,14 @@ function PlayerGrid({ players, selectedPlayers, onPlayerToggle, maxPlayers, titl
         onClick={() => handlePlayerClick(player.id)}
         disabled={!canSelect}
         className={`
-          px-3 py-2 rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1
-          ${isSelected 
-            ? 'bg-blue-500 text-white' 
+          px-3 py-2 rounded-md text-sm font-bold border-[1.5px] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] focus-visible:ring-offset-1
+          ${isSelected
+            ? 'bg-[#1D4ED8] text-white border-[#191D23] shadow-[2px_2px_0_#191D23]'
             : isDisabled
-              ? 'bg-red-100 text-red-400 cursor-not-allowed'
-              : canSelect 
-                ? 'bg-gray-100 text-gray-900 hover:bg-gray-200' 
-                : 'bg-gray-50 text-gray-400 cursor-not-allowed'
+              ? 'bg-red-50 text-red-400 border-red-200 cursor-not-allowed'
+              : canSelect
+                ? 'bg-[#FAF7F2] text-[#191D23] border-[#191D23]/40 hover:bg-[#F1ECE1]'
+                : 'bg-[#F1ECE1]/60 text-[#525866]/50 border-[#191D23]/15 cursor-not-allowed'
           }
         `}
       >
@@ -115,8 +115,8 @@ function PlayerGrid({ players, selectedPlayers, onPlayerToggle, maxPlayers, titl
   return (
     <div className="space-y-3">
       <div>
-        <h3 className="text-lg font-semibold text-gray-900">{title}</h3>
-        <p className="text-sm text-gray-600">Players (up to {maxPlayers})</p>
+        <h3 className="font-display text-lg font-extrabold text-[#191D23]">{title}</h3>
+        <p className="text-xs font-medium text-[#525866]">Players (up to {maxPlayers})</p>
       </div>
       <div className="grid grid-cols-3 gap-2">
         {activePlayers.map(renderPlayerButton)}
@@ -128,17 +128,17 @@ function PlayerGrid({ players, selectedPlayers, onPlayerToggle, maxPlayers, titl
             type="button"
             onClick={() => setIsInactiveOpen(!isInactiveOpen)}
             aria-expanded={isInactiveOpen}
-            className="flex items-center gap-1.5 text-xs font-semibold text-gray-500 hover:text-gray-700 py-1 transition-colors"
+            className="flex items-center gap-1.5 text-xs font-bold text-[#525866] hover:text-[#191D23] py-1 transition-colors"
           >
             {isInactiveOpen ? (
-              <ChevronDown className="h-3.5 w-3.5 text-gray-400" />
+              <ChevronDown className="h-3.5 w-3.5" />
             ) : (
-              <ChevronRight className="h-3.5 w-3.5 text-gray-400" />
+              <ChevronRight className="h-3.5 w-3.5" />
             )}
             <span>Inactive Players ({inactivePlayers.length})</span>
           </button>
           {isInactiveOpen && (
-            <div className="grid grid-cols-3 gap-2 mt-2 pt-2 border-t border-gray-100">
+            <div className="grid grid-cols-3 gap-2 mt-2 pt-2 border-t border-[#E5DEC9]">
               {inactivePlayers.map(renderPlayerButton)}
             </div>
           )}
@@ -341,44 +341,45 @@ export function RecordMatchModal({ isOpen, onClose, onSubmit, suggestedTeams, pr
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-xl">
+    <div className="fixed inset-0 bg-[#191D23]/65 backdrop-blur-[1px] flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-[12px] border-2 border-[#191D23] shadow-[4px_4px_0_#191D23] max-w-2xl w-full max-h-[90vh] overflow-y-auto overflow-x-hidden">
         {/* Header */}
-        <div className="p-6 border-b border-gray-100">
-          <div className="flex items-center justify-between">
+        <div className="bg-[#191D23] text-white p-5 border-b-2 border-[#191D23]">
+          <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-2xl font-bold text-gray-900">Record Match</h2>
-              <p className="text-gray-600 mt-1">Enter match details, player rosters, and optional game scores.</p>
+              <h2 className="font-display text-2xl font-extrabold text-white">Record Match</h2>
+              <p className="text-slate-300 text-xs mt-0.5">Enter match details, player rosters, and optional game scores.</p>
             </div>
             <button
+              type="button"
               onClick={handleClose}
               disabled={isSubmitting}
-              className="text-gray-400 hover:text-gray-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 rounded-md"
+              className="text-slate-300 hover:text-white hover:bg-white/10 p-1 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
               aria-label="Close modal"
             >
-              <X className="h-6 w-6" />
+              <X className="h-5 w-5" />
             </button>
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-8">
+        <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-6">
           {errorMessage && (
-            <div className="p-4 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm">
+            <div className="p-3 bg-red-50 border-[1.5px] border-red-700 text-red-900 rounded-md text-xs font-semibold">
               {errorMessage}
             </div>
           )}
 
           {/* Date */}
-          <div className="space-y-2">
-            <label htmlFor="match-date" className="block text-sm font-medium text-gray-700">Date</label>
-            <div className="relative">
-              <CalendarIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-5 w-5" />
+          <div className="space-y-1.5">
+            <label htmlFor="match-date" className="block text-xs font-bold uppercase tracking-wider text-[#525866]">Date</label>
+            <div className="flex items-center gap-2 w-full min-w-0 max-w-full px-3 py-2 border-[1.5px] border-[#191D23] bg-[#FAF7F2] rounded-md focus-within:ring-2 focus-within:ring-[#1D4ED8] overflow-hidden">
+              <CalendarIcon className="text-[#525866] h-4 w-4 shrink-0 pointer-events-none" />
               <input
                 id="match-date"
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-base"
+                className="block flex-1 min-w-0 w-full max-w-full appearance-none bg-transparent border-0 p-0 font-mono font-semibold text-sm text-[#191D23] text-left focus:outline-none"
                 required
               />
             </div>
@@ -409,24 +410,24 @@ export function RecordMatchModal({ isOpen, onClose, onSubmit, suggestedTeams, pr
           </div>
 
           {/* Detailed Scores Toggle */}
-          <div className="pt-2 border-t border-gray-200">
-            <div className="flex items-center justify-between">
+          <div className="pt-3 border-t border-[#E5DEC9]">
+            <div className="flex items-center justify-between gap-3">
               <div>
-                <span className="font-semibold text-gray-900">Log Individual Game Scores</span>
-                <p className="text-sm text-gray-500">Record point-by-point scores for each game played (e.g. 11-9)</p>
+                <span className="font-bold text-sm text-[#191D23]">Log Individual Game Scores</span>
+                <p className="text-xs text-[#525866]">Record point-by-point scores for each game played (e.g. 11-9)</p>
               </div>
               <button
                 type="button"
                 role="switch"
                 aria-checked={enableGameScores}
                 onClick={() => setEnableGameScores(!enableGameScores)}
-                className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                  enableGameScores ? 'bg-blue-600' : 'bg-gray-200'
+                className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-[1.5px] border-[#191D23] transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] ${
+                  enableGameScores ? 'bg-[#1D4ED8]' : 'bg-[#E5DFD3]'
                 }`}
               >
                 <span
-                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                    enableGameScores ? 'translate-x-5' : 'translate-x-0'
+                  className={`pointer-events-none inline-block h-4 w-4 mt-[2px] transform rounded-full bg-white border border-[#191D23] transition duration-200 ease-in-out ${
+                    enableGameScores ? 'translate-x-5' : 'translate-x-0.5'
                   }`}
                 />
               </button>
@@ -435,11 +436,14 @@ export function RecordMatchModal({ isOpen, onClose, onSubmit, suggestedTeams, pr
 
           {/* Score Input Mode */}
           {enableGameScores ? (
-            <div className="space-y-4 bg-gray-50 p-4 rounded-xl border border-gray-200">
-              <div className="flex items-center justify-between">
-                <h4 className="font-semibold text-gray-900">Game Scores</h4>
-                <div className="text-sm font-medium text-gray-700">
-                  Calculated Match Result: <span className="font-bold text-blue-600">{teamOneGamesWon} - {teamTwoGamesWon}</span>
+            <div className="space-y-3 bg-[#F1ECE1] p-4 rounded-[10px] border-[1.5px] border-[#191D23]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="font-display font-extrabold text-sm text-[#191D23]">Game Scores</h4>
+                <div className="text-xs font-bold text-[#191D23] flex items-center gap-2">
+                  <span>Calculated Match Result:</span>
+                  <span className="font-mono font-extrabold bg-[#191D23] text-[#F59E0B] px-2.5 py-0.5 rounded">
+                    {teamOneGamesWon} - {teamTwoGamesWon}
+                  </span>
                 </div>
               </div>
 
@@ -448,18 +452,18 @@ export function RecordMatchModal({ isOpen, onClose, onSubmit, suggestedTeams, pr
                   const t1Wins = game.teamOneScore > game.teamTwoScore;
                   const t2Wins = game.teamTwoScore > game.teamOneScore;
                   return (
-                    <div key={idx} className="bg-white p-3 rounded-lg border border-gray-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="font-semibold text-sm text-gray-700 sm:w-20">
+                    <div key={idx} className="bg-white p-3 rounded-lg border-[1.5px] border-[#191D23] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="font-mono font-bold text-xs uppercase text-[#191D23] sm:w-20">
                         Game {game.gameNumber}
                       </div>
 
                       {/* Team 1 Score controls */}
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs text-gray-500 sm:hidden">T1:</span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-bold text-[#525866] sm:hidden">T1:</span>
                         <button
                           type="button"
                           onClick={() => handleScoreChange(idx, 'teamOneScore', game.teamOneScore - 1)}
-                          className="w-8 h-8 rounded bg-gray-100 hover:bg-gray-200 flex items-center justify-center font-bold"
+                          className="w-8 h-8 rounded bg-[#FAF7F2] border border-[#191D23]/40 hover:bg-[#F1ECE1] flex items-center justify-center font-bold"
                           aria-label={`Decrease Team 1 score for Game ${game.gameNumber}`}
                         >
                           <Minus className="h-3 w-3" />
@@ -468,14 +472,14 @@ export function RecordMatchModal({ isOpen, onClose, onSubmit, suggestedTeams, pr
                           type="number"
                           min="0"
                           value={game.teamOneScore}
-                          onChange={(e) => handleScoreChange(idx, 'teamOneScore', parseInt(e.target.value) || 0)}
-                          className={`w-14 text-center py-1 border rounded font-semibold ${t1Wins ? 'border-green-500 bg-green-50 text-green-700' : 'border-gray-300'}`}
+                          onChange={(e) => handleScoreChange(idx, 'teamOneScore', parseInt(e.target.value, 10) || 0)}
+                          className={`w-14 text-center py-1 border-[1.5px] rounded font-mono font-extrabold ${t1Wins ? 'border-[#15803D] bg-[#DCFCE7] text-[#14532D]' : 'border-[#191D23]/30 bg-white text-[#191D23]'}`}
                           aria-label={`Team 1 score for Game ${game.gameNumber}`}
                         />
                         <button
                           type="button"
                           onClick={() => handleScoreChange(idx, 'teamOneScore', game.teamOneScore + 1)}
-                          className="w-8 h-8 rounded bg-gray-100 hover:bg-gray-200 flex items-center justify-center font-bold"
+                          className="w-8 h-8 rounded bg-[#FAF7F2] border border-[#191D23]/40 hover:bg-[#F1ECE1] flex items-center justify-center font-bold"
                           aria-label={`Increase Team 1 score for Game ${game.gameNumber}`}
                         >
                           <Plus className="h-3 w-3" />
@@ -483,22 +487,22 @@ export function RecordMatchModal({ isOpen, onClose, onSubmit, suggestedTeams, pr
                         <button
                           type="button"
                           onClick={() => handleScoreChange(idx, 'teamOneScore', 11)}
-                          className={`px-2 py-1 text-xs font-semibold rounded border ${game.teamOneScore === 11 ? 'bg-blue-600 text-white border-blue-600' : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'}`}
+                          className={`px-2 py-1 text-xs font-mono font-bold rounded border-[1.5px] ${game.teamOneScore === 11 ? 'bg-[#1D4ED8] text-white border-[#191D23]' : 'bg-[#FAF7F2] text-[#191D23] border-[#191D23]/40 hover:bg-[#F1ECE1]'}`}
                           title="Set to 11"
                         >
                           11
                         </button>
                       </div>
 
-                      <span className="text-gray-400 font-bold text-center">vs</span>
+                      <span className="text-[#525866] font-bold text-xs uppercase text-center">vs</span>
 
                       {/* Team 2 Score controls */}
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs text-gray-500 sm:hidden">T2:</span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-bold text-[#525866] sm:hidden">T2:</span>
                         <button
                           type="button"
                           onClick={() => handleScoreChange(idx, 'teamTwoScore', game.teamTwoScore - 1)}
-                          className="w-8 h-8 rounded bg-gray-100 hover:bg-gray-200 flex items-center justify-center font-bold"
+                          className="w-8 h-8 rounded bg-[#FAF7F2] border border-[#191D23]/40 hover:bg-[#F1ECE1] flex items-center justify-center font-bold"
                           aria-label={`Decrease Team 2 score for Game ${game.gameNumber}`}
                         >
                           <Minus className="h-3 w-3" />
@@ -507,14 +511,14 @@ export function RecordMatchModal({ isOpen, onClose, onSubmit, suggestedTeams, pr
                           type="number"
                           min="0"
                           value={game.teamTwoScore}
-                          onChange={(e) => handleScoreChange(idx, 'teamTwoScore', parseInt(e.target.value) || 0)}
-                          className={`w-14 text-center py-1 border rounded font-semibold ${t2Wins ? 'border-green-500 bg-green-50 text-green-700' : 'border-gray-300'}`}
+                          onChange={(e) => handleScoreChange(idx, 'teamTwoScore', parseInt(e.target.value, 10) || 0)}
+                          className={`w-14 text-center py-1 border-[1.5px] rounded font-mono font-extrabold ${t2Wins ? 'border-[#15803D] bg-[#DCFCE7] text-[#14532D]' : 'border-[#191D23]/30 bg-white text-[#191D23]'}`}
                           aria-label={`Team 2 score for Game ${game.gameNumber}`}
                         />
                         <button
                           type="button"
                           onClick={() => handleScoreChange(idx, 'teamTwoScore', game.teamTwoScore + 1)}
-                          className="w-8 h-8 rounded bg-gray-100 hover:bg-gray-200 flex items-center justify-center font-bold"
+                          className="w-8 h-8 rounded bg-[#FAF7F2] border border-[#191D23]/40 hover:bg-[#F1ECE1] flex items-center justify-center font-bold"
                           aria-label={`Increase Team 2 score for Game ${game.gameNumber}`}
                         >
                           <Plus className="h-3 w-3" />
@@ -522,7 +526,7 @@ export function RecordMatchModal({ isOpen, onClose, onSubmit, suggestedTeams, pr
                         <button
                           type="button"
                           onClick={() => handleScoreChange(idx, 'teamTwoScore', 11)}
-                          className={`px-2 py-1 text-xs font-semibold rounded border ${game.teamTwoScore === 11 ? 'bg-blue-600 text-white border-blue-600' : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'}`}
+                          className={`px-2 py-1 text-xs font-mono font-bold rounded border-[1.5px] ${game.teamTwoScore === 11 ? 'bg-[#1D4ED8] text-white border-[#191D23]' : 'bg-[#FAF7F2] text-[#191D23] border-[#191D23]/40 hover:bg-[#F1ECE1]'}`}
                           title="Set to 11"
                         >
                           11
@@ -534,7 +538,7 @@ export function RecordMatchModal({ isOpen, onClose, onSubmit, suggestedTeams, pr
                         <button
                           type="button"
                           onClick={() => handleRemoveGame(idx)}
-                          className="p-1.5 text-gray-400 hover:text-red-500 transition-colors self-end sm:self-center"
+                          className="p-1.5 text-[#525866] hover:text-red-700 transition-colors self-end sm:self-center"
                           aria-label={`Remove Game ${game.gameNumber}`}
                         >
                           <Trash2 className="h-4 w-4" />
@@ -548,32 +552,34 @@ export function RecordMatchModal({ isOpen, onClose, onSubmit, suggestedTeams, pr
               <button
                 type="button"
                 onClick={handleAddGame}
-                className="w-full py-2 bg-white border border-dashed border-gray-300 hover:border-gray-400 text-gray-700 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-1"
+                className="w-full py-2 bg-white border-[1.5px] border-dashed border-[#191D23]/50 hover:border-[#191D23] text-[#191D23] rounded-md text-xs font-bold transition-colors flex items-center justify-center gap-1"
               >
-                <Plus className="h-4 w-4" /> Add Game
+                <Plus className="h-3.5 w-3.5" /> Add Game
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-8">
-              <div className="space-y-3">
-                <label htmlFor="team-one-score" className="block text-sm font-medium text-gray-700">Team One Games Won</label>
-                <div className="flex items-center justify-center gap-4">
+            <div className="grid grid-cols-2 gap-6 bg-[#F1ECE1] p-4 rounded-[10px] border-[1.5px] border-[#191D23]">
+              <div className="space-y-2.5 text-center">
+                <label htmlFor="team-one-score" className="block text-xs font-bold uppercase tracking-wider text-[#525866]">
+                  Team One Games Won
+                </label>
+                <div className="flex items-center justify-center gap-3">
                   <button
                     type="button"
                     onClick={() => setTeamOneGamesWon(Math.max(0, teamOneGamesWon - 1))}
                     disabled={teamOneGamesWon === 0}
-                    className="w-10 h-10 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-gray-100"
+                    className="w-9 h-9 rounded-md bg-white border-[1.5px] border-[#191D23] hover:bg-[#FAF7F2] flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                     aria-label="Decrease team one games won"
                   >
                     <Minus className="h-4 w-4" />
                   </button>
-                  <div className="flex items-center justify-center w-16 h-12 bg-gray-50 rounded-lg">
-                    <span id="team-one-score" className="text-xl font-semibold">{teamOneGamesWon}</span>
+                  <div className="flex items-center justify-center w-14 h-12 bg-[#191D23] text-[#F59E0B] rounded-md font-mono">
+                    <span id="team-one-score" className="text-2xl font-extrabold">{teamOneGamesWon}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setTeamOneGamesWon(teamOneGamesWon + 1)}
-                    className="w-10 h-10 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900"
+                    className="w-9 h-9 rounded-md bg-white border-[1.5px] border-[#191D23] hover:bg-[#FAF7F2] flex items-center justify-center transition-colors"
                     aria-label="Increase team one games won"
                   >
                     <Plus className="h-4 w-4" />
@@ -581,25 +587,27 @@ export function RecordMatchModal({ isOpen, onClose, onSubmit, suggestedTeams, pr
                 </div>
               </div>
 
-              <div className="space-y-3">
-                <label htmlFor="team-two-score" className="block text-sm font-medium text-gray-700">Team Two Games Won</label>
-                <div className="flex items-center justify-center gap-4">
+              <div className="space-y-2.5 text-center">
+                <label htmlFor="team-two-score" className="block text-xs font-bold uppercase tracking-wider text-[#525866]">
+                  Team Two Games Won
+                </label>
+                <div className="flex items-center justify-center gap-3">
                   <button
                     type="button"
                     onClick={() => setTeamTwoGamesWon(Math.max(0, teamTwoGamesWon - 1))}
                     disabled={teamTwoGamesWon === 0}
-                    className="w-10 h-10 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-gray-100"
+                    className="w-9 h-9 rounded-md bg-white border-[1.5px] border-[#191D23] hover:bg-[#FAF7F2] flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                     aria-label="Decrease team two games won"
                   >
                     <Minus className="h-4 w-4" />
                   </button>
-                  <div className="flex items-center justify-center w-16 h-12 bg-gray-50 rounded-lg">
-                    <span id="team-two-score" className="text-xl font-semibold">{teamTwoGamesWon}</span>
+                  <div className="flex items-center justify-center w-14 h-12 bg-[#191D23] text-[#F59E0B] rounded-md font-mono">
+                    <span id="team-two-score" className="text-2xl font-extrabold">{teamTwoGamesWon}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setTeamTwoGamesWon(teamTwoGamesWon + 1)}
-                    className="w-10 h-10 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900"
+                    className="w-9 h-9 rounded-md bg-white border-[1.5px] border-[#191D23] hover:bg-[#FAF7F2] flex items-center justify-center transition-colors"
                     aria-label="Increase team two games won"
                   >
                     <Plus className="h-4 w-4" />
@@ -613,7 +621,7 @@ export function RecordMatchModal({ isOpen, onClose, onSubmit, suggestedTeams, pr
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full bg-gray-900 text-white py-4 rounded-lg font-medium text-lg hover:bg-gray-800 transition-colors disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2 flex items-center justify-center"
+            className="varsity-btn w-full bg-[#1D4ED8] text-white py-3.5 rounded-md font-display font-extrabold text-base hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-60 flex items-center justify-center cursor-pointer"
           >
             {isSubmitting ? (
               <>

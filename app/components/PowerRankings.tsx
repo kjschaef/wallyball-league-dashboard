@@ -1,8 +1,13 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Info } from 'lucide-react';
-import { getSkillTier, computeWeeklyMovers, computePlayerRecentDeltas, SkillTier } from '../lib/elo';
+import { Info, TrendingUp } from 'lucide-react';
+import {
+  getSkillTier,
+  computeWeeklyMovers,
+  computePlayerRecentDeltas,
+  PROVISIONAL_THRESHOLD,
+} from '../lib/elo';
 import { isPlayerActive } from '../lib/playerFiltering';
 import { PowerRankingsExplainerModal } from './PowerRankingsExplainerModal';
 
@@ -26,9 +31,17 @@ interface WeeklyMoverInfo {
 
 interface PowerRankingsProps {
   className?: string;
+  focusedPlayerId?: number | null;
+  onSelectPlayer?: (playerId: number) => void;
+  onOpenDossier?: (playerId: number) => void;
 }
 
-export function PowerRankings({ className = '' }: PowerRankingsProps) {
+export function PowerRankings({
+  className = '',
+  focusedPlayerId = null,
+  onSelectPlayer,
+  onOpenDossier,
+}: PowerRankingsProps) {
   const [players, setPlayers] = useState<PowerRankingsPlayer[]>([]);
   const [loading, setLoading] = useState(true);
   const [weeklyMover, setWeeklyMover] = useState<WeeklyMoverInfo | null>(null);
@@ -39,23 +52,23 @@ export function PowerRankings({ className = '' }: PowerRankingsProps) {
   useEffect(() => {
     async function loadData() {
       try {
-        // Fetch lifetime player stats for career Elo
         const statsRes = await fetch('/api/player-stats?season=lifetime');
         if (!statsRes.ok) throw new Error('Failed to load stats');
         const statsData: PowerRankingsPlayer[] = await statsRes.json();
 
-        // Filter out inactive players (> 6 months since last game or manually inactive)
-        const activePlayers = (statsData || []).filter(p => isPlayerActive(p.lastGameDate, new Date(), p.isActive));
+        const activePlayers = (statsData || []).filter((p) =>
+          isPlayerActive(p.lastGameDate, new Date(), p.isActive)
+        );
 
-        // Sort active players by Elo descending
-        const sorted = activePlayers.map(p => ({
-          ...p,
-          elo: p.elo ?? 1500,
-        })).sort((a, b) => (b.elo ?? 1500) - (a.elo ?? 1500));
+        const sorted = activePlayers
+          .map((p) => ({
+            ...p,
+            elo: p.elo ?? 1500,
+          }))
+          .sort((a, b) => (b.elo ?? 1500) - (a.elo ?? 1500));
 
         setPlayers(sorted);
 
-        // Fetch recent matches to calculate real weekly mover and recent session deltas
         try {
           const matchesRes = await fetch('/api/matches?limit=100');
           if (matchesRes.ok) {
@@ -88,12 +101,12 @@ export function PowerRankings({ className = '' }: PowerRankingsProps) {
 
   if (loading) {
     return (
-      <div className={`bg-white rounded-xl border border-gray-200 p-5 shadow-sm space-y-4 ${className}`}>
-        <div className="h-6 w-44 bg-gray-200 rounded animate-pulse" />
-        <div className="space-y-3">
-          <div className="h-20 bg-gray-100 rounded-lg animate-pulse" />
-          <div className="h-20 bg-gray-100 rounded-lg animate-pulse" />
-          <div className="h-20 bg-gray-100 rounded-lg animate-pulse" />
+      <div className={`varsity-card p-5 space-y-4 ${className}`}>
+        <div className="h-6 w-44 bg-[#F1ECE1] rounded animate-pulse" />
+        <div className="h-48 bg-[#191D23]/90 rounded-lg animate-pulse" />
+        <div className="space-y-2">
+          <div className="h-10 bg-[#FAF7F2] rounded animate-pulse" />
+          <div className="h-10 bg-[#FAF7F2] rounded animate-pulse" />
         </div>
       </div>
     );
@@ -102,51 +115,25 @@ export function PowerRankings({ className = '' }: PowerRankingsProps) {
   const top3 = players.slice(0, 3);
   const remaining = players.slice(3);
 
-  const getRankBadge = (rank: number) => {
-    if (rank === 1) {
-      return {
-        medal: '#1',
-        bg: 'bg-amber-400 text-amber-950 ring-2 ring-amber-300 shadow-sm',
-        cardBg: 'bg-gradient-to-br from-amber-50/70 via-white to-amber-50/30 border-amber-200/80',
-        progressBar: 'from-amber-400 to-amber-500',
-        ribbon: '🥇',
-      };
-    }
-    if (rank === 2) {
-      return {
-        medal: '#2',
-        bg: 'bg-slate-300 text-slate-900 ring-2 ring-slate-200 shadow-sm',
-        cardBg: 'bg-gradient-to-br from-slate-50/80 via-white to-slate-50/30 border-slate-200/80',
-        progressBar: 'from-slate-400 to-slate-500',
-        ribbon: '🥈',
-      };
-    }
-    return {
-      medal: '#3',
-      bg: 'bg-amber-700 text-white ring-2 ring-amber-600 shadow-sm',
-      cardBg: 'bg-gradient-to-br from-orange-50/60 via-white to-orange-50/20 border-orange-200/70',
-      progressBar: 'from-orange-400 to-amber-700',
-      ribbon: '🥉',
-    };
-  };
-
   return (
     <>
-      <div className={`bg-white rounded-xl border border-gray-200 p-5 shadow-sm flex flex-col justify-between gap-4 min-h-0 ${className}`}>
+      <div className={`varsity-card p-4 sm:p-5 flex flex-col justify-between gap-4 min-h-0 ${className}`}>
         {/* Top Section */}
-        <div className="space-y-4 shrink-0">
+        <div className="space-y-3.5 shrink-0">
           {/* Header */}
-          <div className="flex items-center justify-between">
+          <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-                <span>⚡ League Power Rankings</span>
+              <h2 className="font-display text-lg font-extrabold tracking-tight text-[#191D23]">
+                League Power Rankings
               </h2>
-              <p className="text-xs text-gray-500">All-Time Opponent-Adjusted Power Rankings &amp; Skill Tiers</p>
+              <p className="text-xs text-[#525866]">
+                All-Time Opponent-Adjusted Power Rankings &amp; Tiers
+              </p>
             </div>
             <button
               type="button"
               onClick={() => setIsExplainerOpen(true)}
-              className="flex items-center gap-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100/90 px-2.5 py-1.5 rounded-lg border border-indigo-200/80 transition-colors cursor-pointer"
+              className="shrink-0 inline-flex items-center gap-1 text-xs font-bold text-[#1D4ED8] bg-[#FAF7F2] hover:bg-[#F1ECE1] px-2.5 py-1.5 rounded-md border-[1.5px] border-[#191D23] transition-colors cursor-pointer"
               title="Learn how Power Rankings, scored vs unscored games, and skill tiers work"
             >
               <Info className="w-3.5 h-3.5" />
@@ -154,158 +141,209 @@ export function PowerRankings({ className = '' }: PowerRankingsProps) {
             </button>
           </div>
 
-          {/* Top 3 Podium Cards */}
-          <div className="space-y-2.5">
+          {/* Matte Charcoal Wall Scoreboard Top 3 Podium */}
+          <div className="scoreboard-panel p-3 space-y-2">
+            <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400 pb-1.5 border-b border-white/15">
+              <span>Top 3 Leaders</span>
+              <span className="font-mono">Elo Rating</span>
+            </div>
+
             {top3.map((player, idx) => {
               const rank = idx + 1;
-              const badge = getRankBadge(rank);
               const elo = player.elo ?? 1500;
-              const tier: SkillTier = getSkillTier(elo, !!player.isProvisional);
-              const eloProgress = Math.min(100, Math.max(5, ((elo - 1200) / 600) * 100));
+              const tier = getSkillTier(elo, !!player.isProvisional);
               const delta = recentDeltas.get(player.id);
+              const isFocused = focusedPlayerId === player.id;
+
+              const identityContent = (
+                <>
+                  <span
+                    className={`w-7 h-7 rounded flex items-center justify-center font-mono text-xs font-extrabold shrink-0 ${
+                      rank === 1
+                        ? 'bg-[#F59E0B] text-[#191D23]'
+                        : rank === 2
+                          ? 'bg-slate-300 text-[#191D23]'
+                          : 'bg-[#B45309] text-white'
+                    }`}
+                  >
+                    #{rank}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-bold text-white text-sm truncate">
+                        {player.name}
+                      </span>
+                      {player.isProvisional && (
+                        <span
+                          title={`Provisional Rating: ${player.careerGames ?? 0} of ${PROVISIONAL_THRESHOLD} calibration games played.`}
+                          className="text-[10px] font-mono bg-[#F59E0B]/20 text-[#F59E0B] font-bold px-1.5 py-0.5 rounded border border-[#F59E0B]/40 cursor-help"
+                        >
+                          PROV ({player.careerGames ?? 0}/{PROVISIONAL_THRESHOLD})
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
+                      <span>{tier.name.replace(' Tier', '')}</span>
+                      {delta !== undefined && (
+                        <span
+                          title={`Changed by ${delta > 0 ? `+${delta}` : delta} on last match session`}
+                          className={`font-mono font-bold ${
+                            delta > 0 ? 'text-[#4ADE80]' : 'text-[#F87171]'
+                          }`}
+                        >
+                          {delta > 0 ? `+${delta}` : delta}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </>
+              );
 
               return (
                 <div
                   key={player.id}
-                  className={`p-3 rounded-xl border transition-all hover:shadow-md ${badge.cardBg}`}
+                  className={`flex items-center justify-between gap-2 p-2 rounded-md transition-colors ${
+                    isFocused ? 'bg-white/20 ring-1 ring-[#F59E0B]' : 'hover:bg-white/10'
+                  }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div
-                        className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm ${badge.bg}`}
+                  {onSelectPlayer ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectPlayer(player.id)}
+                      className="flex flex-1 items-center gap-2.5 min-w-0 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] rounded"
+                    >
+                      {identityContent}
+                    </button>
+                  ) : (
+                    <div className="flex flex-1 items-center gap-2.5 min-w-0">
+                      {identityContent}
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-mono text-xl font-extrabold text-[#F59E0B] leading-none">
+                      {elo}
+                    </span>
+                    {onOpenDossier && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenDossier(player.id)}
+                        className="text-xs font-semibold text-slate-300 hover:text-white underline cursor-pointer"
                       >
-                        {badge.medal}
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-bold text-gray-900 text-sm">{player.name}</span>
-                          {player.isProvisional && (
-                            <span
-                              title={`Provisional Rating: ${player.careerGames ?? 0} of 10 calibration games played. Ratings adjust more rapidly during calibration.`}
-                              className="text-[9px] bg-amber-100 text-amber-800 font-semibold px-1.5 py-0.5 rounded border border-amber-200/80 cursor-help"
-                            >
-                              PROV ({player.careerGames ?? 0}/10)
-                            </span>
-                          )}
-                          {delta !== undefined && (
-                            <span
-                              title={`Changed by ${delta > 0 ? `+${delta}` : delta} Power Ranking on last match session`}
-                              className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${
-                                delta > 0
-                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                  : 'bg-rose-50 text-rose-700 border-rose-200'
-                              }`}
-                            >
-                              {delta > 0 ? `▲ +${delta}` : `▼ ${delta}`}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1 mt-0.5">
-                          <span className="text-[11px] text-gray-500 font-medium">
-                            {tier.icon} {tier.name}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="text-right">
-                      <span className="text-lg font-black text-gray-900 leading-none block">
-                        {elo}
-                      </span>
-                      <span className="text-[10px] font-semibold text-indigo-600 uppercase tracking-wider">
-                        Power Ranking
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Progress Bar */}
-                  <div className="w-full bg-gray-200/80 rounded-full h-1.5 mt-2.5 overflow-hidden">
-                    <div
-                      className={`h-full bg-gradient-to-r ${badge.progressBar} transition-all duration-500 ease-out`}
-                      style={{ width: `${eloProgress}%` }}
-                    />
+                        Bio
+                      </button>
+                    )}
                   </div>
                 </div>
               );
             })}
           </div>
 
-          {/* Weekly Movers Card */}
+          {/* Biggest Gainer Strip */}
           {weeklyMover && (
-            <div className="bg-gradient-to-r from-emerald-50 to-teal-50 rounded-xl p-3 border border-emerald-100 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <span className="text-lg">🔥</span>
-                <div>
-                  <p className="text-[10px] uppercase font-bold text-emerald-800 tracking-wider">
+            <div className="bg-[#F1ECE1] rounded-lg px-3 py-2 border-[1.5px] border-[#191D23] flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <TrendingUp className="w-4 h-4 text-[#15803D] shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] uppercase font-bold text-[#525866] tracking-wider leading-none">
                     Biggest Gainer ({periodLabel})
                   </p>
-                  <p className="text-xs font-bold text-gray-900 mt-0.5">{weeklyMover.name}</p>
+                  <p className="text-xs font-extrabold text-[#191D23] mt-0.5 truncate">
+                    {weeklyMover.name}
+                  </p>
                 </div>
               </div>
-              <div className="text-right">
-                <span className="inline-flex items-center text-xs font-bold text-emerald-700 bg-white/80 px-2 py-0.5 rounded-md border border-emerald-200">
-                  +{weeklyMover.delta} Power Ranking
-                </span>
-              </div>
+              <span className="font-mono text-xs font-extrabold text-[#15803D] bg-white px-2 py-0.5 rounded border border-[#191D23] shrink-0">
+                +{weeklyMover.delta}
+              </span>
             </div>
           )}
         </div>
 
         {/* Ranked Ladder List (#4+) */}
         {remaining.length > 0 && (
-          <div className="flex-1 flex flex-col min-h-0 pt-2 border-t border-gray-100">
-            <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 shrink-0">
+          <div className="flex-1 flex flex-col min-h-0 pt-2 border-t border-[#E5DEC9]">
+            <h3 className="text-xs font-bold text-[#525866] uppercase tracking-wider mb-1.5 shrink-0">
               Skill Ladder
             </h3>
-            <div className="flex-1 min-h-0 divide-y divide-gray-100 overflow-y-auto pr-1 max-h-[300px] lg:max-h-none">
+            <div className="flex-1 min-h-0 divide-y divide-[#E5DEC9] overflow-y-auto pr-1 max-h-[300px] lg:max-h-none">
               {remaining.map((player, idx) => {
                 const rank = idx + 4;
                 const elo = player.elo ?? 1500;
                 const tier = getSkillTier(elo, !!player.isProvisional);
                 const delta = recentDeltas.get(player.id);
+                const isFocused = focusedPlayerId === player.id;
+
+                const ladderIdentity = (
+                  <>
+                    <span className="font-mono text-xs font-bold text-[#525866] w-6 shrink-0">
+                      #{rank}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-sm font-bold text-[#191D23] truncate">
+                          {player.name}
+                        </span>
+                        {player.isProvisional && (
+                          <span
+                            title={`Provisional Rating: ${player.careerGames ?? 0} of ${PROVISIONAL_THRESHOLD} calibration games played.`}
+                            className="text-[10px] font-mono bg-[#FEF3C7] text-[#92400E] font-bold px-1.5 py-0.5 rounded border border-[#191D23]/30 cursor-help"
+                          >
+                            PROV ({player.careerGames ?? 0}/{PROVISIONAL_THRESHOLD})
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[11px] text-[#525866]">
+                        {tier.name.replace(' Tier', '')}
+                      </span>
+                    </div>
+                  </>
+                );
 
                 return (
                   <div
                     key={player.id}
-                    className="py-2 flex items-center justify-between hover:bg-gray-50/80 px-1.5 rounded transition-colors"
+                    className={`py-2 px-2 flex items-center justify-between gap-2 rounded transition-colors ${
+                      isFocused ? 'bg-[#F1ECE1]' : 'hover:bg-[#FAF7F2]'
+                    }`}
                   >
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-xs font-bold text-gray-400 w-5 text-center">
-                        #{rank}
-                      </span>
-                      <div>
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-sm font-medium text-gray-800">{player.name}</span>
-                          {player.isProvisional && (
-                            <span
-                              title={`Provisional Rating: ${player.careerGames ?? 0} of 10 calibration games played. Ratings adjust more rapidly during calibration.`}
-                              className="text-[8px] bg-amber-100 text-amber-700 font-semibold px-1 py-0.2 rounded border border-amber-200/80 cursor-help"
-                            >
-                              PROV ({player.careerGames ?? 0}/10)
-                            </span>
-                          )}
-                          {delta !== undefined && (
-                            <span
-                              title={`Changed by ${delta > 0 ? `+${delta}` : delta} Power Ranking on last match session`}
-                              className={`text-[9px] font-bold px-1 py-0.2 rounded border ${
-                                delta > 0
-                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                  : 'bg-rose-50 text-rose-700 border-rose-200'
-                              }`}
-                            >
-                              {delta > 0 ? `▲ +${delta}` : `▼ ${delta}`}
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-[10px] text-gray-400 flex items-center gap-0.5">
-                          {tier.icon} {tier.name}
-                        </span>
+                    {onSelectPlayer ? (
+                      <button
+                        type="button"
+                        onClick={() => onSelectPlayer(player.id)}
+                        className="flex flex-1 items-center gap-2.5 min-w-0 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] rounded"
+                      >
+                        {ladderIdentity}
+                      </button>
+                    ) : (
+                      <div className="flex flex-1 items-center gap-2.5 min-w-0">
+                        {ladderIdentity}
                       </div>
-                    </div>
+                    )}
 
-                    <div className="text-right">
-                      <span className="text-sm font-bold text-indigo-700">{elo}</span>
-                      <span className="text-[10px] text-gray-400 ml-1">Power Ranking</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {delta !== undefined && (
+                        <span
+                          title={`Changed by ${delta > 0 ? `+${delta}` : delta} on last match session`}
+                          className={`font-mono text-xs font-bold ${
+                            delta > 0 ? 'text-[#15803D]' : 'text-[#DC2626]'
+                          }`}
+                        >
+                          {delta > 0 ? `+${delta}` : delta}
+                        </span>
+                      )}
+                      <span className="font-mono text-sm font-extrabold text-[#191D23]">
+                        {elo}
+                      </span>
+                      {onOpenDossier && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenDossier(player.id)}
+                          className="text-xs font-semibold text-[#1D4ED8] hover:underline cursor-pointer"
+                        >
+                          Bio
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -314,13 +352,13 @@ export function PowerRankings({ className = '' }: PowerRankingsProps) {
           </div>
         )}
 
-        {/* Skill Tier Breakdown Legend */}
-        <div className="pt-3 border-t border-gray-100 mt-auto shrink-0">
-          <div className="grid grid-cols-2 gap-1.5 text-[10px] text-gray-500 bg-gray-50/80 p-2.5 rounded-lg border border-gray-100">
-            <div className="flex items-center gap-1"><span>💎</span> <span className="font-semibold text-gray-700">Diamond:</span> 1650+</div>
-            <div className="flex items-center gap-1"><span>🥇</span> <span className="font-semibold text-gray-700">Gold:</span> 1525–1649</div>
-            <div className="flex items-center gap-1"><span>🥈</span> <span className="font-semibold text-gray-700">Silver:</span> 1400–1524</div>
-            <div className="flex items-center gap-1"><span>🥉</span> <span className="font-semibold text-gray-700">Bronze:</span> &lt;1400</div>
+        {/* Skill Tier Legend */}
+        <div className="pt-3 border-t border-[#E5DEC9] mt-auto shrink-0">
+          <div className="grid grid-cols-2 gap-1.5 text-xs text-[#525866] bg-[#FAF7F2] p-2.5 rounded-lg border border-[#E5DEC9] font-mono">
+            <div><strong className="text-[#1D4ED8] font-sans">Diamond</strong> 1650+</div>
+            <div><strong className="text-[#D97706] font-sans">Gold</strong> 1525–1649</div>
+            <div><strong className="text-[#191D23] font-sans">Silver</strong> 1400–1524</div>
+            <div><strong className="text-[#9A3412] font-sans">Bronze</strong> &lt;1400</div>
           </div>
         </div>
       </div>

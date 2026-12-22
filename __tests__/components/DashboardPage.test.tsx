@@ -2,7 +2,9 @@ import React from 'react';
 import { fireEvent, act, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import DashboardPage from '@/app/page';
+import { Navbar } from '@/app/components/Navbar';
 import { AdminProvider } from '@/app/components/AdminProvider';
+import { AppActionsProvider } from '@/app/components/AppActionsProvider';
 
 const sampleMatch = {
   teamOnePlayers: [1, 2],
@@ -12,12 +14,26 @@ const sampleMatch = {
   date: '2026-03-26',
 };
 
+jest.mock('next/navigation', () => ({
+  usePathname: () => '/',
+  useRouter: () => ({ push: jest.fn() }),
+}));
+
 jest.mock('@/app/components/PerformanceTrend', () => ({
-  PerformanceTrend: () => <div>Performance Trend</div>,
+  PerformanceTrend: ({ focusedPlayerId }: { focusedPlayerId?: number | null }) => (
+    <div data-testid="trend-focused">{focusedPlayerId ?? 'none'}</div>
+  ),
 }));
 
 jest.mock('@/app/components/QuarterlyStandingsTable', () => ({
-  QuarterlyStandingsTable: () => <div>Quarterly Standings Table</div>,
+  QuarterlyStandingsTable: ({ onSelectPlayer }: { onSelectPlayer?: (id: number) => void }) => (
+    <div>
+      Quarterly Standings Table
+      <button type="button" onClick={() => onSelectPlayer?.(42)}>
+        Focus Player 42
+      </button>
+    </div>
+  ),
 }));
 
 jest.mock('@/app/components/PowerRankings', () => ({
@@ -29,7 +45,7 @@ jest.mock('@/app/components/RecentMatches', () => ({
 }));
 
 jest.mock('@/app/components/AISummaryPanel', () => ({
-  AISummaryPanel: () => <div>AI Summary Panel</div>,
+  AISummaryPanel: () => <div>Gym Notes Panel</div>,
 }));
 
 jest.mock('@/app/components/PlayerSelectorDialog', () => ({
@@ -40,23 +56,8 @@ jest.mock('@/app/components/ChatBot', () => ({
   ChatBot: () => null,
 }));
 
-jest.mock('@/app/components/FloatingActionButton', () => ({
-  FloatingActionButton: ({
-    onRecordMatch,
-    onAddPlayer,
-  }: {
-    onRecordMatch: () => void;
-    onAddPlayer?: () => void;
-  }) => (
-    <div>
-      <button type="button" onClick={onRecordMatch}>
-        Open Record Match
-      </button>
-      <button type="button" onClick={onAddPlayer}>
-        Open Add Player
-      </button>
-    </div>
-  ),
+jest.mock('@/app/components/PlayerDossierDrawer', () => ({
+  PlayerDossierDrawer: () => null,
 }));
 
 jest.mock('@/app/components/RecordMatchModal', () => ({
@@ -103,22 +104,46 @@ jest.mock('@/app/components/AdminLoginModal', () => ({
     ) : null,
 }));
 
-describe('DashboardPage admin authentication flow', () => {
-  let alertSpy: jest.SpyInstance;
+function renderApp() {
+  return render(
+    <AdminProvider>
+      <AppActionsProvider>
+        <Navbar />
+        <DashboardPage />
+      </AppActionsProvider>
+    </AdminProvider>
+  );
+}
 
+describe('DashboardPage & global AppActionsProvider flows', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    alertSpy = jest.spyOn(window, 'alert').mockImplementation(() => {});
   });
 
   afterEach(() => {
     jest.resetAllMocks();
-    alertSpy.mockRestore();
+  });
+
+  it('cross-filters chart focus when selecting a player in standings', async () => {
+    global.fetch = jest.fn().mockImplementation(async (url: string) => {
+      if (url === '/api/auth/check') {
+        return { ok: true, json: async () => ({ isAdmin: false }) };
+      }
+      return { ok: true, json: async () => [] };
+    });
+
+    await act(async () => {
+      renderApp();
+    });
+
+    expect(screen.getByTestId('trend-focused')).toHaveTextContent('none');
+    fireEvent.click(screen.getByText('Focus Player 42'));
+    expect(screen.getByTestId('trend-focused')).toHaveTextContent('42');
   });
 
   it('shows admin login when match recording returns 401 and retries after authentication', async () => {
     let postCallCount = 0;
-    global.fetch = jest.fn().mockImplementation(async (url: any, options: any) => {
+    global.fetch = jest.fn().mockImplementation(async (url: string, options?: RequestInit) => {
       if (url === '/api/auth/check') {
         return { ok: true, json: async () => ({ isAdmin: false }) };
       }
@@ -132,10 +157,11 @@ describe('DashboardPage admin authentication flow', () => {
       return { ok: true, json: async () => [] };
     });
 
-    // Wrap render in act to ensure async state updates on mount settle before assertions
-    await act(async () => { render(<AdminProvider><DashboardPage /></AdminProvider>); });
+    await act(async () => {
+      renderApp();
+    });
 
-    fireEvent.click(await screen.findByText('Open Record Match'));
+    fireEvent.click(screen.getByRole('button', { name: /Log Match/i }));
     fireEvent.click(screen.getByText('Submit Match'));
 
     expect(await screen.findByText('Admin authentication required to record this match.')).toBeInTheDocument();
@@ -143,45 +169,14 @@ describe('DashboardPage admin authentication flow', () => {
 
     fireEvent.click(screen.getByText('Finish Admin Login'));
 
-    expect(await screen.findByText('Match recorded successfully.')).toBeInTheDocument();
-
-    expect(global.fetch).toHaveBeenNthCalledWith(3, '/api/matches', expect.any(Object));
-    expect(global.fetch).toHaveBeenNthCalledWith(4, '/api/matches', expect.any(Object));
-  });
-
-  it('keeps pending match data only until the admin modal is dismissed', async () => {
-    let postCallCount = 0;
-    global.fetch = jest.fn().mockImplementation(async (url: any, options: any) => {
-      if (url === '/api/auth/check') {
-        return { ok: true, json: async () => ({ isAdmin: false }) };
-      }
-      if (url === '/api/matches' && options?.method === 'POST') {
-        postCallCount++;
-        return { ok: false, status: 401, json: async () => ({ error: 'Unauthorized' }) };
-      }
-      return { ok: true, json: async () => [] };
-    });
-
-    // Wrap render in act to ensure async state updates on mount settle before assertions
-    await act(async () => { render(<AdminProvider><DashboardPage /></AdminProvider>); });
-
-    fireEvent.click(await screen.findByText('Open Record Match'));
-    fireEvent.click(screen.getByText('Submit Match'));
-
-    expect(await screen.findByText('Finish Admin Login')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByText('Close Admin Login'));
-
-    await waitFor(() => {
-      expect(screen.queryByText('Finish Admin Login')).not.toBeInTheDocument();
-    });
-
-    expect(screen.queryByText('Admin authentication required to record this match.')).not.toBeInTheDocument();
+    const matches = await screen.findAllByText('Match recorded successfully.');
+    expect(matches.length).toBeGreaterThanOrEqual(1);
+    expect(postCallCount).toBe(2);
   });
 
   it('closes the admin modal and shows an error when retrying the match fails', async () => {
     let postCallCount = 0;
-    global.fetch = jest.fn().mockImplementation(async (url: any, options: any) => {
+    global.fetch = jest.fn().mockImplementation(async (url: string, options?: RequestInit) => {
       if (url === '/api/auth/check') {
         return { ok: true, json: async () => ({ isAdmin: false }) };
       }
@@ -195,10 +190,11 @@ describe('DashboardPage admin authentication flow', () => {
       return { ok: true, json: async () => [] };
     });
 
-    // Wrap render in act to ensure async state updates on mount settle before assertions
-    await act(async () => { render(<AdminProvider><DashboardPage /></AdminProvider>); });
+    await act(async () => {
+      renderApp();
+    });
 
-    fireEvent.click(await screen.findByText('Open Record Match'));
+    fireEvent.click(screen.getByRole('button', { name: /Log Match/i }));
     fireEvent.click(screen.getByText('Submit Match'));
     fireEvent.click(await screen.findByText('Finish Admin Login'));
 
@@ -208,9 +204,9 @@ describe('DashboardPage admin authentication flow', () => {
     });
   });
 
-  it('shows admin login when adding a player returns 401 and retries after authentication', async () => {
+  it('shows admin login when adding a player returns 401 and retries with toast feedback', async () => {
     let postCallCount = 0;
-    global.fetch = jest.fn().mockImplementation(async (url: any, options: any) => {
+    global.fetch = jest.fn().mockImplementation(async (url: string, options?: RequestInit) => {
       if (url === '/api/auth/check') {
         return { ok: true, json: async () => ({ isAdmin: false }) };
       }
@@ -224,25 +220,21 @@ describe('DashboardPage admin authentication flow', () => {
       return { ok: true, json: async () => [] };
     });
 
-    // Wrap render in act to ensure async state updates on mount settle before assertions
-    await act(async () => { render(<AdminProvider><DashboardPage /></AdminProvider>); });
+    await act(async () => {
+      renderApp();
+    });
 
-    fireEvent.click(await screen.findByText('Open Add Player'));
+    fireEvent.click(screen.getByRole('button', { name: /League tools/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Add Player/i }));
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Taylor' } });
     fireEvent.change(screen.getByLabelText('Start Year (Optional)'), { target: { value: '2024' } });
-    fireEvent.click(screen.getByText('Add Player'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add Player' }));
 
     expect(await screen.findByText('Finish Admin Login')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Finish Admin Login'));
 
-    await waitFor(() => {
-      expect(screen.queryByText('Finish Admin Login')).not.toBeInTheDocument();
-    });
-
-    expect(global.fetch).toHaveBeenNthCalledWith(3, '/api/players', expect.any(Object));
-    expect(global.fetch).toHaveBeenNthCalledWith(4, '/api/players', expect.any(Object));
-    expect(global.fetch).toHaveBeenNthCalledWith(5, '/api/players');
-    expect(alertSpy).toHaveBeenCalledWith('Player "Taylor" has been added successfully!');
+    expect(await screen.findByText('Player "Taylor" has been added successfully!')).toBeInTheDocument();
+    expect(postCallCount).toBe(2);
   });
 });

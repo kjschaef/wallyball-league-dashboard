@@ -1,81 +1,55 @@
-
 "use client";
 
-import { useState, useEffect } from "react";
-import { Calendar, Trash2, Search, X } from "lucide-react";
+import { useState, useEffect, useCallback } from "react";
+import { Calendar, Search, X } from "lucide-react";
 import { useAdmin } from "../components/AdminProvider";
-
-interface Match {
-  id: number;
-  date: string;
-  teamOnePlayers: string[];
-  teamTwoPlayers: string[];
-  teamOneGamesWon: number;
-  teamTwoGamesWon: number;
-  gameScores?: Array<{ gameNumber: number; teamOneScore: number; teamTwoScore: number }>;
-}
+import { useAppActions } from "../components/AppActionsProvider";
+import { GameHistory, type MatchHistoryItem } from "../components/GameHistory";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "../components/ui/alert-dialog";
 
 export default function GamesPage() {
-  const [matches, setMatches] = useState<Match[]>([]);
+  const [matches, setMatches] = useState<MatchHistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [playerFilter, setPlayerFilter] = useState("");
-  const { requireAdmin } = useAdmin();
+  const [upsetsOnly, setUpsetsOnly] = useState(false);
+  const [matchPendingDelete, setMatchPendingDelete] = useState<number | null>(null);
+  const { isAdmin, requireAdmin } = useAdmin();
+  const { refreshKey, showToast } = useAppActions();
 
-  useEffect(() => {
-    fetchAllMatches();
-  }, []);
-
-  async function fetchAllMatches() {
+  const fetchAllMatches = useCallback(async () => {
     try {
       const response = await fetch("/api/matches");
       if (!response.ok) {
         throw new Error("Failed to fetch matches");
       }
       const data = await response.json();
-      setMatches(data);
-      setLoading(false);
+      setMatches(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error("Error fetching matches:", error);
+      showToast("Error fetching match data. Please try again later.", "error");
+    } finally {
       setLoading(false);
-      alert("Error fetching match data. Please try again later.");
     }
-  }
+  }, [showToast]);
 
-  async function deleteMatch(matchId: number) {
-    return fetch(`/api/matches/${matchId}`, {
-      method: "DELETE",
-    });
-  }
+  useEffect(() => {
+    void fetchAllMatches();
+  }, [fetchAllMatches, refreshKey]);
 
-  // Format date to match the design (e.g., "May 21")
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return new Intl.DateTimeFormat("en-US", {
-      month: "short",
-      day: "numeric",
-    }).format(date);
-  };
-
-  // Format team players (e.g., "Lance and Reily")
-  const formatTeam = (players: string[]) => {
-    if (players.length === 0) return "No players";
-    if (players.length === 1) return players[0];
-    if (players.length === 2) return `${players[0]} and ${players[1]}`;
-    return `${players[0]}, ${players[1]} and ${players[2]}`;
-  };
-
-  // Determine winning team
-  const getWinningTeam = (match: Match) => {
-    if (match.teamOneGamesWon > match.teamTwoGamesWon) return "teamOne";
-    if (match.teamTwoGamesWon > match.teamOneGamesWon) return "teamTwo";
-    return "tie";
-  };
-
-  // Filter matches by date range and player name
   const filteredMatches = matches.filter((match) => {
-    // Date range filter
+    if (upsetsOnly && !match.eloDetails?.isUpset) return false;
+
     const matchDate = new Date(match.date);
     if (fromDate) {
       const fromDateTime = new Date(fromDate);
@@ -83,228 +57,195 @@ export default function GamesPage() {
     }
     if (toDate) {
       const toDateTime = new Date(toDate);
-      toDateTime.setHours(23, 59, 59, 999); // Include the entire end date
+      toDateTime.setHours(23, 59, 59, 999);
       if (matchDate > toDateTime) return false;
     }
-    
-    // Player filter
+
     if (playerFilter) {
       const searchTerm = playerFilter.toLowerCase();
       const allPlayers = [...match.teamOnePlayers, ...match.teamTwoPlayers];
-      const hasPlayer = allPlayers.some(player => 
+      const hasPlayer = allPlayers.some((player) =>
         player.toLowerCase().includes(searchTerm)
       );
       if (!hasPlayer) return false;
     }
-    
+
     return true;
   });
 
-  // Sort matches by date (most recent first)
   const sortedMatches = [...filteredMatches].sort(
-    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
+    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
   );
 
-  const handleDeleteMatch = async (matchId: number) => {
-    if (!confirm("Are you sure you want to delete this match?")) return;
+  const confirmDeleteMatch = async () => {
+    if (matchPendingDelete === null) return;
+    const matchId = matchPendingDelete;
+    setMatchPendingDelete(null);
 
     const submit = async () => {
-      const response = await deleteMatch(matchId);
+      const response = await fetch(`/api/matches/${matchId}`, {
+        method: "DELETE",
+      });
 
       if (!response.ok) {
         if (response.status === 401) {
-          throw new Error('UNAUTHORIZED');
+          throw new Error("UNAUTHORIZED");
         }
         const errorData = await response.json();
         throw new Error(errorData.error || "Failed to delete match");
       }
 
       await fetchAllMatches();
+      showToast("Match deleted.", "success");
     };
 
     try {
-      await submit();
-    } catch (error: any) {
-      if (error.message === 'UNAUTHORIZED') {
-        await requireAdmin(submit);
-        return;
-      }
+      await requireAdmin(submit);
+    } catch (error: unknown) {
       console.error("Error deleting match:", error);
-      alert(`Failed to delete match: ${error instanceof Error ? error.message : "Unknown error"}`);
+      showToast(
+        `Failed to delete match: ${error instanceof Error ? error.message : "Unknown error"}`,
+        "error"
+      );
     }
   };
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center min-h-[50vh]">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-gray-900"></div>
+      <div className="space-y-4">
+        <div className="h-10 w-56 bg-[#F1ECE1] rounded animate-pulse" />
+        <div className="h-20 varsity-card-sm animate-pulse" />
+        <div className="h-20 varsity-card-sm animate-pulse" />
+        <div className="h-20 varsity-card-sm animate-pulse" />
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header with title and filters */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h1 className="text-2xl font-bold tracking-tight">Match History</h1>
+    <div className="space-y-5">
+      {/* Header & Filters */}
+      <div className="flex flex-col gap-4 pb-4 border-b-2 border-[#191D23]">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-[#191D23]">
+              Match History
+            </h1>
+            <p className="text-xs text-[#525866] mt-0.5">
+              Unified box scores and rating impact{isAdmin ? " · Admin delete unlocked" : ""}
+            </p>
+          </div>
+          <span className="font-mono text-xs font-bold px-2.5 py-1 rounded bg-[#191D23] text-[#F59E0B]">
+            {sortedMatches.length} / {matches.length} Matches
+          </span>
+        </div>
 
-        <div className="flex flex-col sm:flex-row gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           {/* Player Search Filter */}
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+          <div className="relative flex-1 min-w-[180px] sm:flex-initial">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#525866]" />
             <input
               type="text"
               value={playerFilter}
               onChange={(e) => setPlayerFilter(e.target.value)}
-              className="pl-10 pr-8 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 w-48"
-              placeholder="Player name"
+              className="pl-9 pr-8 py-2 border-[1.5px] border-[#191D23] rounded-md text-xs font-semibold bg-white text-[#191D23] placeholder:text-[#525866]/70 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] w-full sm:w-52"
+              placeholder="Filter by player..."
             />
             {playerFilter && (
               <button
+                type="button"
                 onClick={() => setPlayerFilter("")}
-                className="absolute right-2 top-1/2 transform -translate-y-1/2 p-1 hover:bg-gray-100 rounded-full"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 hover:bg-[#F1ECE1] rounded-full"
                 title="Clear search"
+                aria-label="Clear player filter"
               >
-                <X className="h-3 w-3 text-gray-400" />
+                <X className="h-3 w-3 text-[#525866]" />
               </button>
             )}
           </div>
 
           {/* Date Range Filter */}
-          <div className="flex items-center gap-2">
-            <Calendar className="h-4 w-4 text-gray-500" />
+          <div className="flex flex-wrap items-center gap-2">
+            <Calendar className="h-4 w-4 text-[#525866] hidden sm:block" />
             <input
               type="date"
+              aria-label="From date"
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
-              className="px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              placeholder="From date"
+              className="px-2.5 py-2 border-[1.5px] border-[#191D23] rounded-md text-xs font-mono font-semibold bg-white text-[#191D23] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
             />
-            <span className="text-sm text-gray-500">to</span>
+            <span className="text-xs font-bold text-[#525866]">to</span>
             <input
               type="date"
+              aria-label="To date"
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
-              className="px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              placeholder="To date"
+              className="px-2.5 py-2 border-[1.5px] border-[#191D23] rounded-md text-xs font-mono font-semibold bg-white text-[#191D23] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
             />
           </div>
+
+          {/* Upsets Only Toggle */}
+          <button
+            type="button"
+            aria-pressed={upsetsOnly}
+            onClick={() => setUpsetsOnly((prev) => !prev)}
+            className={`px-3 py-2 rounded-md text-xs font-bold border-[1.5px] border-[#191D23] transition-colors cursor-pointer ${
+              upsetsOnly
+                ? "bg-[#F59E0B] text-[#191D23] shadow-[2px_2px_0_#191D23]"
+                : "bg-white text-[#191D23] hover:bg-[#F1ECE1]"
+            }`}
+          >
+            Upsets Only
+          </button>
+
+          {(playerFilter || fromDate || toDate || upsetsOnly) && (
+            <button
+              type="button"
+              onClick={() => {
+                setPlayerFilter("");
+                setFromDate("");
+                setToDate("");
+                setUpsetsOnly(false);
+              }}
+              className="text-xs font-bold text-[#1D4ED8] hover:underline px-1.5"
+            >
+              Clear filters
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Filter Summary */}
-      {(playerFilter || fromDate || toDate) && (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-gray-600">Active filters:</span>
-          {playerFilter && (
-            <span className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-800 rounded-md">
-              Player: &quot;{playerFilter}&quot;
-              <button
-                onClick={() => setPlayerFilter("")}
-                className="hover:bg-blue-200 rounded-full p-0.5"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </span>
-          )}
-          {(fromDate || toDate) && (
-            <span className="inline-flex items-center gap-1 px-2 py-1 bg-green-100 text-green-800 rounded-md">
-              Date: {fromDate && new Date(fromDate).toLocaleDateString()}{fromDate && toDate && ' - '}{toDate && new Date(toDate).toLocaleDateString()}
-              <button
-                onClick={() => {
-                  setFromDate("");
-                  setToDate("");
-                }}
-                className="hover:bg-green-200 rounded-full p-0.5"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </span>
-          )}
-          <span className="text-gray-500">
-            ({sortedMatches.length} of {matches.length} matches)
-          </span>
-        </div>
-      )}
+      {/* Unified Box Score History */}
+      <GameHistory
+        games={sortedMatches}
+        showAdminActions={isAdmin}
+        onDeleteMatch={(id) => setMatchPendingDelete(id)}
+      />
 
-      {/* Match History List */}
-      <div className="bg-white rounded-lg border border-gray-200">
-        {sortedMatches.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">
-            No matches found.
-          </div>
-        ) : (
-          <div className="divide-y divide-gray-200">
-            {sortedMatches.map((match) => {
-              const winningTeam = getWinningTeam(match);
-
-              return (
-                <div
-                  key={match.id}
-                  className="p-4 hover:bg-gray-200 transition-colors"
-                >
-                  <div className="flex items-center justify-between">
-                    {/* Left side: Date and teams */}
-                    <div className="flex items-center gap-4">
-                      <div className="text-sm text-gray-500 w-12">
-                        {formatDate(match.date)}
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`font-medium ${
-                            winningTeam === "teamOne"
-                              ? "text-green-600"
-                              : "text-gray-900"
-                          }`}
-                        >
-                          {formatTeam(match.teamOnePlayers)}
-                        </span>
-
-                        <span className="text-gray-500 text-sm">vs</span>
-
-                        <span
-                          className={`font-medium ${
-                            winningTeam === "teamTwo"
-                              ? "text-green-600"
-                              : "text-gray-900"
-                          }`}
-                        >
-                          {formatTeam(match.teamTwoPlayers)}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Right side: Score and delete button */}
-                    <div className="flex items-center gap-3">
-                      {match.gameScores && match.gameScores.length > 0 && (
-                        <span className="hidden md:inline-block text-xs font-medium text-gray-500 bg-gray-100 px-2 py-1 rounded">
-                          {match.gameScores.map(gs => `${gs.teamOneScore}-${gs.teamTwoScore}`).join(', ')}
-                        </span>
-                      )}
-
-                      <div className="text-right">
-                        <span className="font-medium">
-                          {match.teamOneGamesWon} - {match.teamTwoGamesWon}
-                        </span>
-                      </div>
-
-                      <button
-                        onClick={() => handleDeleteMatch(match.id)}
-                        className="p-1 text-gray-400 hover:text-red-500 transition-colors"
-                        title="Delete match"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
+      {/* Styled Delete Confirmation Dialog */}
+      <AlertDialog
+        open={matchPendingDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) setMatchPendingDelete(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Match</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete this match? This action cannot be undone and will recalculate rankings.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => void confirmDeleteMatch()}
+              className="bg-red-600 hover:bg-red-700 text-white"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

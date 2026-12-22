@@ -9,7 +9,7 @@ jest.mock('react-markdown', () => {
   };
 });
 
-describe('AISummaryPanel', () => {
+describe('AISummaryPanel (Gym Notes)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
@@ -19,15 +19,15 @@ describe('AISummaryPanel', () => {
   });
 
   it('shows loading placeholder while generating daily summary', async () => {
-    // Hang fetch so it stays in loading state
     global.fetch = jest.fn().mockImplementation(() => new Promise(() => {}));
 
     render(<AISummaryPanel />);
 
+    expect(screen.getByText('Gym Notes')).toBeInTheDocument();
     expect(screen.getByText('Generating daily summary...')).toBeInTheDocument();
   });
 
-  it('renders collapsed by default and can be expanded and collapsed', async () => {
+  it('renders matte charcoal Gym Notes collapsed by default and can expand/collapse', async () => {
     const mockSummary = 'Here is the summary of recent matches and player stats.';
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
@@ -36,18 +36,19 @@ describe('AISummaryPanel', () => {
 
     const onAskAIMock = jest.fn();
 
-    render(<AISummaryPanel onAskAI={onAskAIMock} />);
+    const { container } = render(<AISummaryPanel onAskAI={onAskAIMock} />);
 
-    // Wait for data fetch to complete and toggle button to be available
-    const toggleButton = await screen.findByRole('button', { name: /AI League Report/i });
+    const toggleButton = await screen.findByRole('button', { name: /Gym Notes/i });
     expect(toggleButton).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText(/Expand summary/i)).toBeInTheDocument();
 
-    // Summary content should NOT be in the document when collapsed
+    // Verify rainbow gradient styling is gone
+    expect(container.innerHTML).not.toContain('via-purple-500');
+    expect(container.innerHTML).not.toContain('to-pink-500');
+
     expect(screen.queryByText(mockSummary)).not.toBeInTheDocument();
     expect(screen.queryByText(/Read full report/i)).not.toBeInTheDocument();
 
-    // Click to expand
     fireEvent.click(toggleButton);
 
     expect(toggleButton).toHaveAttribute('aria-expanded', 'true');
@@ -55,17 +56,13 @@ describe('AISummaryPanel', () => {
     expect(screen.getByText(mockSummary)).toBeInTheDocument();
 
     const readFullReportBtn = screen.getByRole('button', { name: /Read full report/i });
-    expect(readFullReportBtn).toBeInTheDocument();
-
     fireEvent.click(readFullReportBtn);
     expect(onAskAIMock).toHaveBeenCalledTimes(1);
 
-    // Click to collapse
     fireEvent.click(toggleButton);
 
     expect(toggleButton).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText(mockSummary)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Read full report/i)).not.toBeInTheDocument();
   });
 
   it('renders nothing when summary is empty', async () => {

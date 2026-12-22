@@ -6,40 +6,36 @@ test.describe('Navigation', () => {
   });
 
   test('should navigate to all main pages on desktop', async ({ page }) => {
-    // Current Navbar should have links (verify it exists)
-    await expect(page.getByRole('navigation', { name: 'Main Navigation' })).toBeVisible();
+    const mainNav = page.getByRole('navigation', { name: 'Main Navigation' });
+    await expect(mainNav).toBeVisible();
 
-    // Check Dashboard
-    await page.getByRole('navigation', { name: 'Main Navigation' }).getByRole('link', { name: 'Dashboard' }).click();
-    await expect(page).toHaveURL(/.*\/$/); // Dashboard is the root page
+    await mainNav.getByRole('link', { name: 'Dashboard' }).click();
+    await expect(page).toHaveURL(/.*\/$/);
 
-    // Check Matches
-    await page.getByRole('navigation', { name: 'Main Navigation' }).getByRole('link', { name: 'Matches' }).click();
+    await mainNav.getByRole('link', { name: 'Matches' }).click();
     await expect(page).toHaveURL(/\/games/);
 
-    // Check Results
-    await page.getByRole('navigation', { name: 'Main Navigation' }).getByRole('link', { name: 'Results' }).click();
+    await mainNav.getByRole('link', { name: 'Results' }).click();
     await expect(page).toHaveURL(/\/results/);
 
-    // Check Signups
-    await page.getByRole('navigation', { name: 'Main Navigation' }).getByRole('link', { name: 'Signups' }).click();
+    await mainNav.getByRole('link', { name: 'Signups' }).click();
     await expect(page).toHaveURL(/\/signups/);
   });
 
-  test('should support mobile tab bar navigation', async ({ page }) => {
+  test('should support mobile tab bar navigation including Matches', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 });
     const mobileNav = page.getByRole('navigation', { name: 'Mobile Navigation' });
     await expect(mobileNav).toBeVisible();
 
-    // Check Results from mobile tab bar
+    await mobileNav.getByRole('link', { name: 'Matches' }).click();
+    await expect(page).toHaveURL(/\/games/);
+
     await mobileNav.getByRole('link', { name: 'Results' }).click();
     await expect(page).toHaveURL(/\/results/);
 
-    // Check Signups from mobile tab bar
     await mobileNav.getByRole('link', { name: 'Signups' }).click();
     await expect(page).toHaveURL(/\/signups/);
 
-    // Check Dashboard from mobile tab bar
     await mobileNav.getByRole('link', { name: 'Dashboard' }).click();
     await expect(page).toHaveURL(/.*\/$/);
   });

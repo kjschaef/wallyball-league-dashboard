@@ -17,7 +17,18 @@ module.exports = {
       },
     },
     extend: {
+      fontFamily: {
+        display: ['var(--font-display)', 'system-ui', 'sans-serif'],
+        sans: ['var(--font-sans)', 'system-ui', 'sans-serif'],
+        mono: ['var(--font-mono)', 'ui-monospace', 'monospace'],
+      },
       colors: {
+        paper: '#FAF7F2',
+        clipboard: '#F1ECE1',
+        scoreboard: '#191D23',
+        royal: '#1D4ED8',
+        led: '#F59E0B',
+        maple: '#D97706',
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",

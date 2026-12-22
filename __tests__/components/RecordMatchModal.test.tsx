@@ -127,4 +127,24 @@ describe('RecordMatchModal', () => {
 
     expect(daveBtn).toHaveAttribute('aria-pressed', 'true');
   });
+
+  it('constrains the date input inside a flex overflow-hidden wrapper to prevent mobile overflow', async () => {
+    await act(async () => {
+      render(
+        <RecordMatchModal
+          isOpen={true}
+          onClose={mockClose}
+          onSubmit={mockSubmit}
+        />
+      );
+    });
+
+    const dateInput = screen.getByLabelText('Date');
+    expect(dateInput).toHaveAttribute('type', 'date');
+    expect(dateInput).toHaveClass('min-w-0', 'max-w-full', 'appearance-none', 'p-0', 'border-0');
+
+    const wrapper = dateInput.parentElement;
+    expect(wrapper).not.toBeNull();
+    expect(wrapper).toHaveClass('flex', 'w-full', 'min-w-0', 'max-w-full', 'overflow-hidden');
+  });
 });

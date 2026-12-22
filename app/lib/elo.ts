@@ -322,7 +322,7 @@ export function getExperienceLevel(careerGames: number): ExperienceLevel {
     return {
       name: 'Provisional',
       shortName: 'PROV',
-      badgeClass: 'bg-amber-100 text-amber-800 border-amber-200',
+      badgeClass: 'bg-[#FEF3C7] text-[#92400E] border-[#191D23]/40',
       description: `Provisional (${careerGames}/25 games) — Rapid calibration (K=48)`,
     };
   }
@@ -330,7 +330,7 @@ export function getExperienceLevel(careerGames: number): ExperienceLevel {
     return {
       name: 'Developing',
       shortName: 'DEV',
-      badgeClass: 'bg-sky-100 text-sky-800 border-sky-200',
+      badgeClass: 'bg-[#DBEAFE] text-[#1E3A8A] border-[#191D23]/40',
       description: `Developing (${careerGames}/75 games) — Maturing calibration (K=36)`,
     };
   }
@@ -338,14 +338,14 @@ export function getExperienceLevel(careerGames: number): ExperienceLevel {
     return {
       name: 'Established',
       shortName: 'EST',
-      badgeClass: 'bg-indigo-100 text-indigo-800 border-indigo-200',
+      badgeClass: 'bg-[#DCFCE7] text-[#14532D] border-[#191D23]/40',
       description: `Established (${careerGames} games) — Steady rating (K=28)`,
     };
   }
   return {
     name: 'Veteran',
     shortName: 'VET',
-    badgeClass: 'bg-purple-100 text-purple-800 border-purple-200',
+    badgeClass: 'bg-[#191D23] text-[#F59E0B] border-[#191D23]',
     description: `Veteran (${careerGames} games) — Anchored rating (K=20)`,
   };
 }
