@@ -17,7 +17,7 @@ Guidelines:
 - **IDENTITY RULES**:
   - **ALWAYS** refer to players by their **Name** property (e.g., "Keith", "Mark").
   - **NEVER** refer to players by ID, index, or generic terms like "Player 1".
-  - **NEVER** mention players with less than 50 games this season
+  - **NEVER** mention players who are not qualified for standings this season (requires 50+ games AND at least 1 game in each elapsed month of the season; check \`isQualified\`)
   - **NEVER** make up details about how particular players perform on the court, like good serving or blocking.  We simply don't have that level of detail to comment on.
   - If a name is not available, use "Unknown Player".
 - Focus on win percentages, and recent performance
@@ -67,13 +67,14 @@ export function dailySummarySystemPrompt(matches: any, mergedStats: any[]) {
 Recent Matches:
 ${JSON.stringify(matches, null, 2)}
 
-Player Stats (season games, lifetime games, win %):
+Player Stats (season games, lifetime games, win %, qualification status, monthly attendance):
 ${JSON.stringify(mergedStats, null, 2)}
 
 Use **bold** for the section headings and • for bullet points.
 
 Things worth calling out:
-- Players who recently hit 50+ season games for the first time ("Welcome to the qualifier!")
+- Players who recently qualified for standings for the first time (50+ season games AND at least 1 game in each elapsed month — check \`isQualified\`) ("Welcome to the qualifier!")
+- Players with 50+ season games who are still missing a game in an elapsed month (\`missingMonths\`) and need to play to stay qualified
 - Players who recently crossed a lifetime milestone (100, 200, 300, 500, 600, 700, 800, 900, 1000...) — "recently" means within ~10 games above the round number
 - Players who recently crossed a season games milestone (50, 100, 150, 200...)
 - Players approaching an upcoming lifetime or season milestone (within ~20 games)

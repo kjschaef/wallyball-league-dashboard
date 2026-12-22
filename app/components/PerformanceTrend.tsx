@@ -16,7 +16,8 @@ import { format, parseISO } from 'date-fns';
 import { X } from 'lucide-react';
 import { PerformanceControls } from './PerformanceControls';
 import { formatTooltip } from '../lib/tooltip';
-import { getPlayerThreshold } from '../lib/playerFiltering';
+import { filterStandingsPlayers } from '../lib/playerFiltering';
+import type { StandingsQualification } from '../lib/types';
 
 const COLORS = [
   "#1D4ED8", // Wallyball Royal Blue
@@ -53,6 +54,7 @@ interface PlayerStats {
   };
   winPercentage: number;
   actualWinPercentage?: number;
+  qualification?: StandingsQualification;
 }
 
 export function PerformanceTrend({
@@ -196,8 +198,7 @@ export function PerformanceTrend({
         if (!Array.isArray(statsData)) {
           statsData = [];
         }
-        const threshold = getPlayerThreshold(statsData, showAllPlayers);
-        statsData = statsData.filter((p: any) => (p.record?.totalGames ?? 0) >= threshold);
+        statsData = filterStandingsPlayers(statsData, showAllPlayers).players;
         const trendsDataResponse = await trendsResponse.json();
 
         setPlayerStats(statsData);

@@ -1,4 +1,16 @@
 import { computeChronologicalElo, INITIAL_ELO } from './elo';
+import { MINIMUM_GAMES_THRESHOLD } from './constants';
+import type { StandingsQualification } from './types';
+import {
+    doesSeasonRequireMonthlyPlay,
+    getRequiredSeasonMonths,
+    getSeasonById,
+    getSeasonMonths,
+    listSeasons,
+    SeasonInfo,
+} from '../../lib/seasons';
+
+export type { StandingsQualification };
 
 export interface PlayerStats {
     id: number;
@@ -29,6 +41,9 @@ export interface PlayerStats {
     elo: number;
     isProvisional: boolean;
     careerGames: number;
+
+    // Seasonal standings qualification status
+    qualification: StandingsQualification;
 }
 
 export async function calculatePlayerStats(
@@ -58,6 +73,22 @@ export async function calculatePlayerStats(
             // In case table is not populated yet or test environment
         }
     }
+
+    // Resolve season metadata for monthly standings qualification
+    let seasonInfo: Partial<SeasonInfo> | null = null;
+    if (_seasonData && typeof _seasonData === 'object') {
+        seasonInfo = _seasonData as Partial<SeasonInfo>;
+    } else if (_seasonParam === 'current') {
+        seasonInfo = listSeasons(1)[0] ?? null;
+    } else if (_seasonParam && _seasonParam !== 'lifetime' && !isNaN(Number(_seasonParam))) {
+        seasonInfo = getSeasonById(Number(_seasonParam));
+    }
+
+    const seasonMonths = getSeasonMonths(seasonInfo);
+    const seasonMonthsSet = new Set(seasonMonths);
+    const monthlyRequirementApplies = doesSeasonRequireMonthlyPlay(seasonInfo);
+    const requiredMonths = getRequiredSeasonMonths(seasonInfo, new Date());
+    const totalSeasonMonths = seasonMonths.length;
 
     // Determine lifetime matches for career Elo replay
     let lifetimeMatches = allMatches;
@@ -137,6 +168,31 @@ export async function calculatePlayerStats(
 
             const totalGames = gamesWon + gamesLost;
 
+            // Calculate monthly participation for standings qualification
+            const monthsPlayedSet = new Set<string>();
+            for (const match of processedMatches) {
+                const matchGamesCount = (match.teamOneGamesWon || 0) + (match.teamTwoGamesWon || 0);
+                if (matchGamesCount <= 0) continue;
+                const monthKey = match.date.slice(0, 7);
+                if (seasonMonthsSet.size === 0 || seasonMonthsSet.has(monthKey)) {
+                    monthsPlayedSet.add(monthKey);
+                }
+            }
+            const monthsPlayed = Array.from(monthsPlayedSet).sort();
+            const missingMonths = requiredMonths.filter((m) => !monthsPlayedSet.has(m));
+            const meetsGamesRequirement = totalGames >= MINIMUM_GAMES_THRESHOLD;
+            const meetsMonthlyRequirement = missingMonths.length === 0;
+            const qualification: StandingsQualification = {
+                isQualified: meetsGamesRequirement && meetsMonthlyRequirement,
+                meetsGamesRequirement,
+                meetsMonthlyRequirement,
+                monthlyRequirementApplies,
+                monthsPlayed,
+                requiredMonths,
+                missingMonths,
+                totalSeasonMonths,
+            };
+
             // Calculate years played
             const createdAt = player.created_at ? new Date(player.created_at) : new Date();
             const startYear = player.start_year || createdAt.getUTCFullYear();
@@ -194,7 +250,9 @@ export async function calculatePlayerStats(
 
                 elo,
                 isProvisional,
-                careerGames
+                careerGames,
+
+                qualification
             };
         } catch (error) {
             console.error(`Error processing player ${player.name} (ID ${player.id}):`, error);
@@ -223,7 +281,18 @@ export async function calculatePlayerStats(
 
                 elo: eloState ? Math.round(eloState.elo) : INITIAL_ELO,
                 isProvisional: eloState ? eloState.isProvisional : true,
-                careerGames: eloState ? eloState.careerGames : 0
+                careerGames: eloState ? eloState.careerGames : 0,
+
+                qualification: {
+                    isQualified: false,
+                    meetsGamesRequirement: false,
+                    meetsMonthlyRequirement: requiredMonths.length === 0,
+                    monthlyRequirementApplies,
+                    monthsPlayed: [],
+                    requiredMonths,
+                    missingMonths: [...requiredMonths],
+                    totalSeasonMonths,
+                }
             };
         }
     }));

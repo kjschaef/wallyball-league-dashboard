@@ -1,5 +1,6 @@
-import { getPlayerThreshold, isPlayerActive } from '../playerFiltering';
+import { getPlayerThreshold, isPlayerActive, isPlayerQualified, filterStandingsPlayers } from '../playerFiltering';
 import { MINIMUM_GAMES_THRESHOLD } from '../constants';
+import type { StandingsQualification } from '../types';
 
 describe('getPlayerThreshold', () => {
     it('returns 1 if showAllPlayers is true, regardless of players array', () => {
@@ -40,6 +41,97 @@ describe('getPlayerThreshold', () => {
             { record: { totalGames: MINIMUM_GAMES_THRESHOLD + 20 } },
         ];
         expect(getPlayerThreshold(players, false)).toBe(MINIMUM_GAMES_THRESHOLD);
+    });
+});
+
+describe('isPlayerQualified and filterStandingsPlayers', () => {
+    const makeQual = (overrides: Partial<StandingsQualification>): StandingsQualification => ({
+        isQualified: true,
+        meetsGamesRequirement: true,
+        meetsMonthlyRequirement: true,
+        monthlyRequirementApplies: true,
+        monthsPlayed: ['2026-10', '2026-11', '2026-12'],
+        requiredMonths: ['2026-10', '2026-11', '2026-12'],
+        missingMonths: [],
+        totalSeasonMonths: 3,
+        ...overrides,
+    });
+
+    it('uses qualification.isQualified when present and falls back to game threshold when absent', () => {
+        expect(isPlayerQualified({ record: { totalGames: 60 }, qualification: makeQual({ isQualified: false, meetsMonthlyRequirement: false, missingMonths: ['2026-11'] }) })).toBe(false);
+        expect(isPlayerQualified({ record: { totalGames: 50 }, qualification: makeQual({ isQualified: true }) })).toBe(true);
+        expect(isPlayerQualified({ record: { totalGames: 50 } })).toBe(true);
+        expect(isPlayerQualified({ record: { totalGames: 49 } })).toBe(false);
+    });
+
+    it('handles empty or non-array inputs safely', () => {
+        expect(filterStandingsPlayers([], false)).toEqual({
+            players: [],
+            isFilteringQualifiedOnly: false,
+            isFallbackActive: false,
+            qualifiedCount: 0,
+            monthlyRequirementApplies: false,
+            requiredMonths: [],
+            totalSeasonMonths: 0,
+        });
+        // @ts-expect-error - testing invalid input
+        expect(filterStandingsPlayers(null, false).players).toEqual([]);
+    });
+
+    it('filters to only qualified players when at least one qualifies and showAllPlayers is false', () => {
+        const players = [
+            { id: 1, record: { totalGames: 55 }, qualification: makeQual({ isQualified: true }) },
+            { id: 2, record: { totalGames: 60 }, qualification: makeQual({ isQualified: false, meetsMonthlyRequirement: false, missingMonths: ['2026-11'] }) },
+            { id: 3, record: { totalGames: 25 }, qualification: makeQual({ isQualified: false, meetsGamesRequirement: false }) },
+            { id: 4, record: { totalGames: 0 }, qualification: makeQual({ isQualified: false, meetsGamesRequirement: false, meetsMonthlyRequirement: false, missingMonths: ['2026-10', '2026-11', '2026-12'] }) },
+        ];
+
+        const result = filterStandingsPlayers(players, false);
+        expect(result.players.map(p => p.id)).toEqual([1]);
+        expect(result.isFilteringQualifiedOnly).toBe(true);
+        expect(result.isFallbackActive).toBe(false);
+        expect(result.qualifiedCount).toBe(1);
+        expect(result.monthlyRequirementApplies).toBe(true);
+        expect(result.requiredMonths).toEqual(['2026-10', '2026-11', '2026-12']);
+    });
+
+    it('returns all played players (excluding 0-game players) when showAllPlayers is true', () => {
+        const players = [
+            { id: 1, record: { totalGames: 55 }, qualification: makeQual({ isQualified: true }) },
+            { id: 2, record: { totalGames: 60 }, qualification: makeQual({ isQualified: false, meetsMonthlyRequirement: false, missingMonths: ['2026-11'] }) },
+            { id: 3, record: { totalGames: 0 }, qualification: makeQual({ isQualified: false, meetsGamesRequirement: false }) },
+        ];
+
+        const result = filterStandingsPlayers(players, true);
+        expect(result.players.map(p => p.id)).toEqual([1, 2]);
+        expect(result.isFilteringQualifiedOnly).toBe(false);
+        expect(result.isFallbackActive).toBe(false);
+        expect(result.qualifiedCount).toBe(1);
+    });
+
+    it('falls back to all active players with isFallbackActive=true when nobody qualifies yet', () => {
+        const players = [
+            { id: 1, record: { totalGames: 60 }, qualification: makeQual({ isQualified: false, meetsMonthlyRequirement: false, missingMonths: ['2026-11'] }) },
+            { id: 2, record: { totalGames: 30 }, qualification: makeQual({ isQualified: false, meetsGamesRequirement: false }) },
+            { id: 3, record: { totalGames: 0 }, qualification: makeQual({ isQualified: false, meetsGamesRequirement: false }) },
+        ];
+
+        const result = filterStandingsPlayers(players, false);
+        expect(result.players.map(p => p.id)).toEqual([1, 2]);
+        expect(result.isFilteringQualifiedOnly).toBe(false);
+        expect(result.isFallbackActive).toBe(true);
+        expect(result.qualifiedCount).toBe(0);
+    });
+
+    it('supports legacy player objects without qualification field', () => {
+        const players = [
+            { id: 1, record: { totalGames: 50 } },
+            { id: 2, record: { totalGames: 15 } },
+        ];
+        const result = filterStandingsPlayers(players, false);
+        expect(result.players.map(p => p.id)).toEqual([1]);
+        expect(result.isFilteringQualifiedOnly).toBe(true);
+        expect(result.monthlyRequirementApplies).toBe(false);
     });
 });
 
@@ -95,4 +187,3 @@ describe('isPlayerActive', () => {
         expect(isPlayerActive(null, referenceDate, null)).toBe(false);
     });
 });
-
