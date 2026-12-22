@@ -1,7 +1,15 @@
 import { format } from 'date-fns';
 import {
+  DEFAULT_DAY_GAME_TIMES,
   parseAvailableDays,
+  parseDayGameTimes,
+  normalizeDayGameTimes,
   normalizeTimeInputValue,
+  isValidTimeInput,
+  isValidGameTimeRange,
+  getGameTimeForDay,
+  getGameTimeForDate,
+  formatGameTimeRange,
   getEasternWallTimeNow,
   generateWeekDates,
   getCurrentWeekDates,
@@ -304,6 +312,98 @@ describe('formatSignupExport', () => {
 
     expect(result).not.toContain('Out:');
     expect(result).not.toContain('No Response:');
+  });
+
+  it('reflects uniform custom time in header without repeating per day', () => {
+    const result = formatSignupExport({
+      sunday,
+      dates,
+      signups: [],
+      dayGameTimes: {
+        Monday: { startTime: '07:00', endTime: '08:30' },
+        Tuesday: { startTime: '07:00', endTime: '08:30' },
+      },
+    });
+
+    expect(result).toContain('Week of January 19 // 7:00-8:30 am');
+    expect(result).toContain('Monday - OPEN');
+    expect(result).toContain('Tuesday - OPEN');
+  });
+
+  it('prints per-day times next to day headings when times differ', () => {
+    const result = formatSignupExport({
+      sunday,
+      dates,
+      signups: [],
+      dayGameTimes: {
+        Monday: { startTime: '06:30', endTime: '08:00' },
+        Tuesday: { startTime: '07:00', endTime: '08:30' },
+      },
+    });
+
+    expect(result).toContain('Week of January 19\n\n');
+    expect(result).not.toContain('Week of January 19 //');
+    expect(result).toContain('Monday (6:30-8:00 am) - OPEN');
+    expect(result).toContain('Tuesday (7:00-8:30 am) - OPEN');
+  });
+});
+
+describe('day game time utilities', () => {
+  it('validates time inputs and game time ranges', () => {
+    expect(isValidTimeInput('06:30')).toBe(true);
+    expect(isValidTimeInput('23:59:59')).toBe(true);
+    expect(isValidTimeInput('24:00')).toBe(false);
+    expect(isValidTimeInput('6:30')).toBe(false);
+    expect(isValidTimeInput(null)).toBe(false);
+
+    expect(isValidGameTimeRange({ startTime: '06:30', endTime: '08:00' })).toBe(true);
+    expect(isValidGameTimeRange({ startTime: '08:00', endTime: '08:00' })).toBe(false);
+    expect(isValidGameTimeRange({ startTime: '09:00', endTime: '08:00' })).toBe(false);
+    expect(isValidGameTimeRange({ startTime: 'bad', endTime: '08:00' })).toBe(false);
+  });
+
+  it('parses and normalizes stored dayGameTimes JSON safely', () => {
+    expect(parseDayGameTimes(null)).toEqual(DEFAULT_DAY_GAME_TIMES);
+    expect(parseDayGameTimes(undefined)).toEqual(DEFAULT_DAY_GAME_TIMES);
+    expect(parseDayGameTimes('{invalid}')).toEqual(DEFAULT_DAY_GAME_TIMES);
+    expect(parseDayGameTimes('[]')).toEqual(DEFAULT_DAY_GAME_TIMES);
+
+    const parsed = parseDayGameTimes(
+      JSON.stringify({
+        Monday: { startTime: '07:00:00', endTime: '08:30:00' },
+        Tuesday: { startTime: 'invalid', endTime: '09:00' },
+      }),
+    );
+    expect(parsed.Monday).toEqual({ startTime: '07:00', endTime: '08:30' });
+    expect(parsed.Tuesday).toEqual({ startTime: '06:30', endTime: '09:00' });
+    expect(parsed.Thursday).toEqual({ startTime: '06:30', endTime: '08:00' });
+
+    expect(normalizeDayGameTimes(null)).toEqual(DEFAULT_DAY_GAME_TIMES);
+  });
+
+  it('looks up game times by day name and YYYY-MM-DD date string', () => {
+    const custom = {
+      Thursday: { startTime: '18:00', endTime: '19:30' },
+    };
+
+    expect(getGameTimeForDay('Thursday', custom)).toEqual({ startTime: '18:00', endTime: '19:30' });
+    expect(getGameTimeForDay('Monday', custom)).toEqual({ startTime: '06:30', endTime: '08:00' });
+    expect(getGameTimeForDate('2026-01-22', custom)).toEqual({ startTime: '18:00', endTime: '19:30' }); // Thursday
+    expect(getGameTimeForDate('2026-01-19', custom)).toEqual({ startTime: '06:30', endTime: '08:00' }); // Monday
+  });
+
+  it('formats AM, PM, cross-noon, midnight, noon, and export-style ranges', () => {
+    expect(formatGameTimeRange({ startTime: '06:30', endTime: '08:00' })).toBe('6:30–8:00 AM');
+    expect(formatGameTimeRange({ startTime: '18:00', endTime: '19:30' })).toBe('6:00–7:30 PM');
+    expect(formatGameTimeRange({ startTime: '11:30', endTime: '13:00' })).toBe('11:30 AM–1:00 PM');
+    expect(formatGameTimeRange({ startTime: '00:00', endTime: '01:00' })).toBe('12:00–1:00 AM');
+    expect(formatGameTimeRange({ startTime: '12:00', endTime: '13:30' })).toBe('12:00–1:30 PM');
+    expect(
+      formatGameTimeRange(
+        { startTime: '11:30', endTime: '13:00' },
+        { separator: '-', lowercaseMeridiem: true },
+      ),
+    ).toBe('11:30 am-1:00 pm');
   });
 });
 

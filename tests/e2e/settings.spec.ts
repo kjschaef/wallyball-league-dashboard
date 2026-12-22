@@ -23,6 +23,15 @@ test.describe('Settings Flow', () => {
     const openTimeInput = page.getByLabel('Signups Open Time (EST)');
     await openTimeInput.fill('11:00');
 
+    // 2b. Verify and adjust per-day game times
+    await expect(page.getByText('Game Times (EST)')).toBeVisible();
+    const mondayStartInput = page.getByLabel('Monday Start Time');
+    const mondayEndInput = page.getByLabel('Monday End Time');
+    await expect(mondayStartInput).toBeVisible();
+    await expect(mondayEndInput).toBeVisible();
+    await mondayStartInput.fill('07:00');
+    await mondayEndInput.fill('08:30');
+
     // 3. Save Settings
     const saveButton = page.getByRole('button', { name: 'Save All Settings' });
     await expect(saveButton).toBeVisible();

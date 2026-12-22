@@ -1,29 +1,37 @@
+import { DEFAULT_DAY_GAME_TIMES } from '@/app/lib/signups';
+
 const mockSql = jest.fn();
 const mockCookieStore = {
   get: jest.fn(),
 };
+let recordedQueries: Array<{ type: string; query: string; values: unknown[] }> = [];
 
 const createMockSql = () =>
   Object.assign(
-    jest.fn().mockImplementation((strings: TemplateStringsArray) => {
+    jest.fn().mockImplementation((strings: TemplateStringsArray, ...values: unknown[]) => {
       const query = strings.join(' ').replace(/\s+/g, ' ').trim().toLowerCase();
 
       if (query.includes('select * from site_settings limit 1')) {
+        recordedQueries.push({ type: 'settings', query, values });
         return mockSql('settings');
       }
 
       if (query.includes('select id from site_settings limit 1')) {
+        recordedQueries.push({ type: 'existing', query, values });
         return mockSql('existing');
       }
 
       if (query.includes('update site_settings')) {
+        recordedQueries.push({ type: 'update', query, values });
         return mockSql('update');
       }
 
       if (query.includes('insert into site_settings')) {
+        recordedQueries.push({ type: 'insert', query, values });
         return mockSql('insert');
       }
 
+      recordedQueries.push({ type: 'unknown', query, values });
       return mockSql('unknown');
     }),
     {
@@ -48,6 +56,7 @@ describe('/api/settings', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    recordedQueries = [];
     // Suppress expected console.error logs to clean up test output
     consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     process.env.DATABASE_URL = 'mock-database-url';
@@ -64,6 +73,11 @@ describe('/api/settings', () => {
   });
 
   it('returns stored settings when present', async () => {
+    const storedDayGameTimes = {
+      ...DEFAULT_DAY_GAME_TIMES,
+      Tuesday: { startTime: '07:00', endTime: '08:30' },
+      Thursday: { startTime: '18:00', endTime: '19:30' },
+    };
     mockSql.mockImplementation((queryType) => {
       if (queryType === 'settings') {
         return Promise.resolve([{
@@ -72,6 +86,10 @@ describe('/api/settings', () => {
           signup_close_day_of_week: 3,
           signup_close_time: '14:00:59',
           available_days: '["Tuesday","Thursday"]',
+          day_game_times: JSON.stringify({
+            Tuesday: { startTime: '07:00', endTime: '08:30' },
+            Thursday: { startTime: '18:00', endTime: '19:30' },
+          }),
         }]);
       }
 
@@ -87,6 +105,7 @@ describe('/api/settings', () => {
       signupCloseDayOfWeek: 3,
       signupCloseTime: '14:00',
       availableDays: ['Tuesday', 'Thursday'],
+      dayGameTimes: storedDayGameTimes,
     });
   });
 
@@ -100,6 +119,7 @@ describe('/api/settings', () => {
       signupCloseDayOfWeek: 0,
       signupCloseTime: '16:00',
       availableDays: ['Monday', 'Tuesday', 'Thursday'],
+      dayGameTimes: DEFAULT_DAY_GAME_TIMES,
     });
   });
 
@@ -129,6 +149,9 @@ describe('/api/settings', () => {
         signupCloseDayOfWeek: 2,
         signupCloseTime: '15:00',
         availableDays: ['Monday'],
+        dayGameTimes: {
+          Monday: { startTime: '07:00', endTime: '08:30' },
+        },
         adminPassword: 'secret',
       }),
     } as Request);
@@ -136,6 +159,12 @@ describe('/api/settings', () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ success: true });
     expect(mockSql).toHaveBeenCalledWith('update');
+    const updateCall = recordedQueries.find((q) => q.type === 'update');
+    expect(updateCall?.query).toContain('day_game_times');
+    expect(JSON.parse(String(updateCall?.values[5]))).toEqual({
+      ...DEFAULT_DAY_GAME_TIMES,
+      Monday: { startTime: '07:00', endTime: '08:30' },
+    });
   });
 
   it('inserts a settings row when one does not exist', async () => {
@@ -153,12 +182,21 @@ describe('/api/settings', () => {
         signupOpenDayOfWeek: 4,
         signupOpenTime: '11:00',
         availableDays: ['Thursday'],
+        dayGameTimes: {
+          Thursday: { startTime: '17:30', endTime: '19:00' },
+        },
       }),
     } as Request);
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ success: true });
     expect(mockSql).toHaveBeenCalledWith('insert');
+    const insertCall = recordedQueries.find((q) => q.type === 'insert');
+    expect(insertCall?.query).toContain('day_game_times');
+    expect(JSON.parse(String(insertCall?.values[5]))).toEqual({
+      ...DEFAULT_DAY_GAME_TIMES,
+      Thursday: { startTime: '17:30', endTime: '19:00' },
+    });
   });
 
 
@@ -228,6 +266,7 @@ describe('/api/settings', () => {
       signupCloseDayOfWeek: 0,
       signupCloseTime: '16:00',
       availableDays: ['Monday', 'Tuesday', 'Thursday'],
+      dayGameTimes: DEFAULT_DAY_GAME_TIMES,
     });
   });
 
@@ -279,5 +318,89 @@ describe('/api/settings', () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ success: true });
     expect(mockSql).toHaveBeenCalledWith('update');
+  });
+
+  it('rejects non-object dayGameTimes with 400', async () => {
+    mockCookieStore.get.mockReturnValue({ value: 'true' });
+    const response = await PUT({
+      json: async () => ({
+        dayGameTimes: ['06:30'],
+      }),
+    } as Request);
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({ error: 'Invalid dayGameTimes format' });
+  });
+
+  it('rejects invalid dayGameTimes range where endTime <= startTime with 400', async () => {
+    mockCookieStore.get.mockReturnValue({ value: 'true' });
+    const response = await PUT({
+      json: async () => ({
+        dayGameTimes: {
+          Monday: { startTime: '08:00', endTime: '07:00' },
+        },
+      }),
+    } as Request);
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({ error: 'End time must be after start time for Monday' });
+  });
+
+  it('returns 503 when day_game_times column is missing and dayGameTimes is provided', async () => {
+    mockCookieStore.get.mockReturnValue({ value: 'true' });
+    let updateAttempts = 0;
+    mockSql.mockImplementation((queryType) => {
+      if (queryType === 'existing') {
+        return Promise.resolve([{ id: 1 }]);
+      }
+      if (queryType === 'update') {
+        updateAttempts += 1;
+        return Promise.reject({ code: '42703', message: 'column "day_game_times" does not exist' });
+      }
+      return Promise.resolve([]);
+    });
+
+    const response = await PUT({
+      json: async () => ({
+        dayGameTimes: {
+          Monday: { startTime: '07:00', endTime: '08:30' },
+        },
+      }),
+    } as Request);
+
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toEqual({
+      error: 'Day game times require the latest database migration to be applied',
+    });
+    expect(updateAttempts).toBe(1);
+  });
+
+  it('falls back to updating without day_game_times when column is missing and field is omitted', async () => {
+    mockCookieStore.get.mockReturnValue({ value: 'true' });
+    let updateAttempts = 0;
+    mockSql.mockImplementation((queryType) => {
+      if (queryType === 'existing') {
+        return Promise.resolve([{ id: 1 }]);
+      }
+      if (queryType === 'update') {
+        updateAttempts += 1;
+        if (updateAttempts === 1) {
+          return Promise.reject({ code: '42703', message: 'column "day_game_times" does not exist' });
+        }
+        return Promise.resolve([]);
+      }
+      return Promise.resolve([]);
+    });
+
+    const response = await PUT({
+      json: async () => ({
+        signupOpenDayOfWeek: 1,
+      }),
+    } as Request);
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ success: true });
+    expect(updateAttempts).toBe(2);
+    expect(recordedQueries.filter((q) => q.type === 'update')[1].query).not.toContain('day_game_times');
   });
 });
