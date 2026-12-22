@@ -192,3 +192,139 @@ describe('calculatePlayerStats', () => {
         expect(charlie.scoredGamesPlayed).toBe(3);
     });
 });
+
+describe('calculatePlayerStats qualification', () => {
+    const players = [
+        { id: 1, name: 'Qualified', created_at: '2025-01-01T00:00:00.000Z', start_year: 2025 },
+        { id: 2, name: 'MissedMonth', created_at: '2025-01-01T00:00:00.000Z', start_year: 2025 },
+        { id: 3, name: 'UnderGames', created_at: '2025-01-01T00:00:00.000Z', start_year: 2025 },
+        { id: 4, name: 'ZeroGameMatch', created_at: '2025-01-01T00:00:00.000Z', start_year: 2025 },
+    ];
+
+    const q4Matches = [
+        // Qualified: 20 + 20 + 10 = 50 games across Oct, Nov, Dec
+        { id: 1, date: '2026-10-10T12:00:00.000Z', team_one_player_one_id: 1, team_two_player_one_id: null, team_one_games_won: 12, team_two_games_won: 8 },
+        { id: 2, date: '2026-11-10T12:00:00.000Z', team_one_player_one_id: 1, team_two_player_one_id: null, team_one_games_won: 12, team_two_games_won: 8 },
+        { id: 3, date: '2026-12-10T12:00:00.000Z', team_one_player_one_id: 1, team_two_player_one_id: null, team_one_games_won: 6, team_two_games_won: 4 },
+        // MissedMonth: 60 games across Oct and Dec only (missing Nov)
+        { id: 4, date: '2026-10-12T12:00:00.000Z', team_one_player_one_id: 2, team_two_player_one_id: null, team_one_games_won: 20, team_two_games_won: 10 },
+        { id: 5, date: '2026-12-12T12:00:00.000Z', team_one_player_one_id: 2, team_two_player_one_id: null, team_one_games_won: 20, team_two_games_won: 10 },
+        // UnderGames: 30 games across Oct, Nov, Dec
+        { id: 6, date: '2026-10-14T12:00:00.000Z', team_one_player_one_id: 3, team_two_player_one_id: null, team_one_games_won: 5, team_two_games_won: 5 },
+        { id: 7, date: '2026-11-14T12:00:00.000Z', team_one_player_one_id: 3, team_two_player_one_id: null, team_one_games_won: 5, team_two_games_won: 5 },
+        { id: 8, date: '2026-12-14T12:00:00.000Z', team_one_player_one_id: 3, team_two_player_one_id: null, team_one_games_won: 5, team_two_games_won: 5 },
+        // ZeroGameMatch: 50 games in Oct & Dec, plus 0-0 match in Nov (must NOT count for Nov)
+        { id: 9, date: '2026-10-15T12:00:00.000Z', team_one_player_one_id: 4, team_two_player_one_id: null, team_one_games_won: 15, team_two_games_won: 10 },
+        { id: 10, date: '2026-11-15T12:00:00.000Z', team_one_player_one_id: 4, team_two_player_one_id: null, team_one_games_won: 0, team_two_games_won: 0 },
+        { id: 11, date: '2026-12-15T12:00:00.000Z', team_one_player_one_id: 4, team_two_player_one_id: null, team_one_games_won: 15, team_two_games_won: 10 },
+    ];
+
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    it('enforces 50 games AND all elapsed months for 2026 Q4 (December)', async () => {
+        jest.useFakeTimers({ advanceTimers: true });
+        jest.setSystemTime(new Date('2026-12-22T12:00:00.000Z').getTime());
+
+        const q4 = { id: 20264, name: '2026 Q4', start_date: '2026-10-01', end_date: '2026-12-31' };
+        const stats = await calculatePlayerStats(players, q4Matches, null, '20264', q4);
+
+        const qualified = stats.find(p => p.id === 1)!;
+        expect(qualified.qualification).toEqual({
+            isQualified: true,
+            meetsGamesRequirement: true,
+            meetsMonthlyRequirement: true,
+            monthlyRequirementApplies: true,
+            monthsPlayed: ['2026-10', '2026-11', '2026-12'],
+            requiredMonths: ['2026-10', '2026-11', '2026-12'],
+            missingMonths: [],
+            totalSeasonMonths: 3,
+        });
+
+        const missed = stats.find(p => p.id === 2)!;
+        expect(missed.qualification).toEqual({
+            isQualified: false,
+            meetsGamesRequirement: true,
+            meetsMonthlyRequirement: false,
+            monthlyRequirementApplies: true,
+            monthsPlayed: ['2026-10', '2026-12'],
+            requiredMonths: ['2026-10', '2026-11', '2026-12'],
+            missingMonths: ['2026-11'],
+            totalSeasonMonths: 3,
+        });
+
+        const underGames = stats.find(p => p.id === 3)!;
+        expect(underGames.qualification).toEqual({
+            isQualified: false,
+            meetsGamesRequirement: false,
+            meetsMonthlyRequirement: true,
+            monthlyRequirementApplies: true,
+            monthsPlayed: ['2026-10', '2026-11', '2026-12'],
+            requiredMonths: ['2026-10', '2026-11', '2026-12'],
+            missingMonths: [],
+            totalSeasonMonths: 3,
+        });
+
+        const zeroGame = stats.find(p => p.id === 4)!;
+        expect(zeroGame.qualification.isQualified).toBe(false);
+        expect(zeroGame.qualification.monthsPlayed).toEqual(['2026-10', '2026-12']);
+        expect(zeroGame.qualification.missingMonths).toEqual(['2026-11']);
+    });
+
+    it('only requires elapsed months mid-season and filters out-of-window months', async () => {
+        jest.useFakeTimers({ advanceTimers: true });
+        jest.setSystemTime(new Date('2026-11-15T12:00:00.000Z').getTime());
+
+        const midMatches = [
+            { id: 1, date: '2026-10-10T12:00:00.000Z', team_one_player_one_id: 1, team_two_player_one_id: null, team_one_games_won: 30, team_two_games_won: 0 },
+            { id: 2, date: '2026-11-10T12:00:00.000Z', team_one_player_one_id: 1, team_two_player_one_id: null, team_one_games_won: 20, team_two_games_won: 0 },
+            // Out-of-window match from Jan 2027 (e.g. tomorrow window leak) should not appear in monthsPlayed
+            { id: 3, date: '2027-01-01T00:30:00.000Z', team_one_player_one_id: 1, team_two_player_one_id: null, team_one_games_won: 1, team_two_games_won: 0 },
+        ];
+
+        const stats = await calculatePlayerStats([players[0]], midMatches, null, 'current', null);
+        expect(stats[0].qualification.requiredMonths).toEqual(['2026-10', '2026-11']);
+        expect(stats[0].qualification.monthsPlayed).toEqual(['2026-10', '2026-11']);
+        expect(stats[0].qualification.isQualified).toBe(true);
+    });
+
+    it('exempts historical quarterly seasons before 2026 Q4, annual seasons, and lifetime', async () => {
+        jest.useFakeTimers({ advanceTimers: true });
+        jest.setSystemTime(new Date('2027-02-01T12:00:00.000Z').getTime());
+
+        // Historical 2026 Q3 with 60 games in July only
+        const q3Stats = await calculatePlayerStats(
+            [players[0]],
+            [{ id: 1, date: '2026-07-10T12:00:00.000Z', team_one_player_one_id: 1, team_two_player_one_id: null, team_one_games_won: 35, team_two_games_won: 25 }],
+            null,
+            '20263',
+            { id: 20263, name: '2026 Q3', start_date: '2026-07-01', end_date: '2026-09-30' }
+        );
+        expect(q3Stats[0].qualification.monthlyRequirementApplies).toBe(false);
+        expect(q3Stats[0].qualification.isQualified).toBe(true);
+        expect(q3Stats[0].qualification.missingMonths).toEqual([]);
+
+        // Annual 2027 with 60 games in January only
+        const annualStats = await calculatePlayerStats(
+            [players[0]],
+            [{ id: 2, date: '2027-01-10T12:00:00.000Z', team_one_player_one_id: 1, team_two_player_one_id: null, team_one_games_won: 30, team_two_games_won: 30 }],
+            null,
+            '20270',
+            { id: 20270, name: '2027', start_date: '2027-01-01', end_date: '2027-12-31' }
+        );
+        expect(annualStats[0].qualification.monthlyRequirementApplies).toBe(false);
+        expect(annualStats[0].qualification.isQualified).toBe(true);
+
+        // Lifetime with 60 games in one month
+        const lifetimeStats = await calculatePlayerStats(
+            [players[0]],
+            [{ id: 3, date: '2026-10-10T12:00:00.000Z', team_one_player_one_id: 1, team_two_player_one_id: null, team_one_games_won: 30, team_two_games_won: 30 }],
+            null,
+            'lifetime',
+            null
+        );
+        expect(lifetimeStats[0].qualification.monthlyRequirementApplies).toBe(false);
+        expect(lifetimeStats[0].qualification.isQualified).toBe(true);
+    });
+});

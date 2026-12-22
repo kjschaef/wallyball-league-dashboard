@@ -1,3 +1,14 @@
+export interface StandingsQualification {
+  isQualified: boolean;
+  meetsGamesRequirement: boolean;
+  meetsMonthlyRequirement: boolean;
+  monthlyRequirementApplies: boolean;
+  monthsPlayed: string[];
+  requiredMonths: string[];
+  missingMonths: string[];
+  totalSeasonMonths: number;
+}
+
 export interface PlayerStats {
   id: number;
   name: string;
@@ -11,6 +22,7 @@ export interface PlayerStats {
   totalPlayingTime: number;
 
   actualWinPercentage?: number;
+  qualification?: StandingsQualification;
 }
 
 export interface TeamSuggestion {

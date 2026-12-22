@@ -41,7 +41,7 @@ export function PowerRankingsExplainerModal({ isOpen, onClose }: PowerRankingsEx
               <div className="bg-white p-3 rounded-lg border border-[#191D23]/30">
                 <span className="font-bold text-[#191D23] block mb-1">Season Race (Standings)</span>
                 <p className="text-[#525866] leading-relaxed">
-                  Tracks performance <strong className="text-[#191D23]">this quarter only</strong> based on win percentage and games won. Resets every 3 months.
+                  Tracks performance <strong className="text-[#191D23]">this quarter only</strong> based on win percentage and games won. Resets every 3 months. Qualifying for standings requires 50+ games and at least 1 game per month.
                 </p>
               </div>
               <div className="bg-[#191D23] text-[#FAF7F2] p-3 rounded-lg border border-[#191D23]">

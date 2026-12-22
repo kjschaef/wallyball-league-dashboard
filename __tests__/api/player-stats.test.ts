@@ -28,6 +28,7 @@ jest.mock('@neondatabase/serverless', () => ({
 
 // Mock the seasons module to allow testing dynamic imports
 jest.mock('@/lib/seasons', () => ({
+  ...jest.requireActual('@/lib/seasons'),
   listSeasons: jest.fn(() => [
     { id: 20241, name: '2024 Q1', start_date: '2024-01-01', end_date: '2024-03-31', is_active: true }
   ]),
