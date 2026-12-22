@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { getDatabase } from '../db/config';
 import * as schema from '../db/schema';
 import { neon } from '@neondatabase/serverless';
+import { DEFAULT_DAY_GAME_TIMES } from '../app/lib/signups';
 
 async function main() {
   if (process.env.VERCEL_ENV === 'production') {
@@ -73,6 +74,7 @@ async function main() {
     signupCloseDayOfWeek: 0,
     signupCloseTime: '16:00',
     availableDays: JSON.stringify(['Monday', 'Tuesday', 'Thursday']),
+    dayGameTimes: JSON.stringify(DEFAULT_DAY_GAME_TIMES),
   });
 
   // 4. Insert Matches & Games

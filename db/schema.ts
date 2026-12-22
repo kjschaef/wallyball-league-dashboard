@@ -56,6 +56,7 @@ export const siteSettings = pgTable("site_settings", {
   signupCloseDayOfWeek: integer("signup_close_day_of_week").default(0), // 0 = Sunday
   signupCloseTime: text("signup_close_time").default("16:00"), // HH:mm
   availableDays: text("available_days").default(JSON.stringify(["Monday", "Tuesday", "Thursday"])),
+  dayGameTimes: text("day_game_times"),
 });
 
 // Match games (individual game point scores within a match)

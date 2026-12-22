@@ -3,7 +3,17 @@
 import { useState, useEffect } from 'react';
 import { Check } from 'lucide-react';
 import { useAdmin } from '../components/AdminProvider';
-import { DEFAULT_SIGNUP_SETTINGS, normalizeTimeInputValue } from '../lib/signups';
+import {
+  DAYS_OF_WEEK,
+  DEFAULT_GAME_TIME_RANGE,
+  DEFAULT_SIGNUP_SETTINGS,
+  isValidGameTimeRange,
+  normalizeDayGameTimes,
+  normalizeTimeInputValue,
+  type DayOfWeekName,
+  type GameTimeRange,
+  type NormalizedDayGameTimes,
+} from '../lib/signups';
 
 interface Settings {
   signupOpenDayOfWeek: number;
@@ -11,13 +21,13 @@ interface Settings {
   signupCloseDayOfWeek: number;
   signupCloseTime: string;
   availableDays: string[];
+  dayGameTimes: NormalizedDayGameTimes;
 }
-
-const DAYS_OF_WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<Settings>({
     ...DEFAULT_SIGNUP_SETTINGS,
+    dayGameTimes: normalizeDayGameTimes(DEFAULT_SIGNUP_SETTINGS.dayGameTimes),
   });
   const [adminPassword, setAdminPassword] = useState('');
 
@@ -44,6 +54,7 @@ export default function SettingsPage() {
               DEFAULT_SIGNUP_SETTINGS.signupCloseTime
             ),
             availableDays: Array.isArray(data.availableDays) ? data.availableDays : DEFAULT_SIGNUP_SETTINGS.availableDays,
+            dayGameTimes: normalizeDayGameTimes(data.dayGameTimes),
           });
         }
       } catch (error) {
@@ -57,11 +68,33 @@ export default function SettingsPage() {
   }, []);
 
   const handleSave = async (): Promise<boolean> => {
+    const selectedDays = DAYS_OF_WEEK.filter((day) => settings.availableDays.includes(day));
+    for (const day of selectedDays) {
+      if (!isValidGameTimeRange(settings.dayGameTimes[day])) {
+        setMessage({ text: `End time must be after start time for ${day}.`, type: 'error' });
+        return false;
+      }
+    }
+
     setIsSaving(true);
     setMessage({ text: '', type: '' });
 
     const submit = async () => {
-      const payload: Settings & { adminPassword?: string } = { ...settings };
+      const sanitizedDayGameTimes = {} as NormalizedDayGameTimes;
+      for (const day of DAYS_OF_WEEK) {
+        const range: GameTimeRange = settings.dayGameTimes[day];
+        sanitizedDayGameTimes[day] = isValidGameTimeRange(range)
+          ? {
+              startTime: normalizeTimeInputValue(range.startTime, DEFAULT_GAME_TIME_RANGE.startTime),
+              endTime: normalizeTimeInputValue(range.endTime, DEFAULT_GAME_TIME_RANGE.endTime),
+            }
+          : { ...DEFAULT_GAME_TIME_RANGE };
+      }
+
+      const payload: Settings & { adminPassword?: string } = {
+        ...settings,
+        dayGameTimes: sanitizedDayGameTimes,
+      };
       payload.signupOpenTime = normalizeTimeInputValue(
         payload.signupOpenTime,
         DEFAULT_SIGNUP_SETTINGS.signupOpenTime
@@ -123,6 +156,25 @@ export default function SettingsPage() {
       return { ...prev, availableDays: [...currentDays, day] };
     });
   };
+
+  const handleDayGameTimeChange = (
+    day: DayOfWeekName,
+    field: 'startTime' | 'endTime',
+    value: string,
+  ) => {
+    setSettings((prev) => ({
+      ...prev,
+      dayGameTimes: {
+        ...prev.dayGameTimes,
+        [day]: {
+          ...prev.dayGameTimes[day],
+          [field]: value,
+        },
+      },
+    }));
+  };
+
+  const selectedDays = DAYS_OF_WEEK.filter((day) => settings.availableDays.includes(day));
 
   if (isLoading) {
     return (
@@ -250,6 +302,62 @@ export default function SettingsPage() {
               );
             })}
           </div>
+        </div>
+
+        <div className="space-y-3 pt-4 border-t border-[#E5DEC9]">
+          <div>
+            <p className="block text-xs font-bold uppercase tracking-wider text-[#525866]">Game Times (EST)</p>
+            <p className="text-xs text-[#525866] mt-0.5">Configure the start and end time shown on weekly signups and exports for each active play day.</p>
+          </div>
+          {selectedDays.length === 0 ? (
+            <p className="text-xs text-[#525866]">Select at least one available day above to configure game times.</p>
+          ) : (
+            <div className="space-y-2.5">
+              {selectedDays.map((day) => {
+                const range = settings.dayGameTimes[day];
+                const hasRangeError = Boolean(range.startTime && range.endTime && !isValidGameTimeRange(range));
+                return (
+                  <div
+                    key={day}
+                    className="rounded-md border-[1.5px] border-[#191D23]/60 bg-[#F1ECE1]/70 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="font-display font-bold text-[#191D23]">{day}</div>
+                      {hasRangeError && (
+                        <p className="text-xs font-semibold text-[#DC2626]">End time must be after start time.</p>
+                      )}
+                    </div>
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                      <div className="flex items-center gap-2">
+                        <label htmlFor={`game-start-${day.toLowerCase()}`} className="text-xs font-bold uppercase tracking-wider text-[#525866] whitespace-nowrap">
+                          <span className="sr-only">{day} </span>Start Time
+                        </label>
+                        <input
+                          id={`game-start-${day.toLowerCase()}`}
+                          type="time"
+                          value={range.startTime}
+                          onChange={(e) => handleDayGameTimeChange(day, 'startTime', e.target.value)}
+                          className="px-3 py-1.5 border-[1.5px] border-[#191D23] rounded-md bg-[#FAF7F2] font-mono text-sm font-semibold text-[#191D23] focus:ring-2 focus:ring-[#1D4ED8] focus:outline-none"
+                        />
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <label htmlFor={`game-end-${day.toLowerCase()}`} className="text-xs font-bold uppercase tracking-wider text-[#525866] whitespace-nowrap">
+                          <span className="sr-only">{day} </span>End Time
+                        </label>
+                        <input
+                          id={`game-end-${day.toLowerCase()}`}
+                          type="time"
+                          value={range.endTime}
+                          onChange={(e) => handleDayGameTimeChange(day, 'endTime', e.target.value)}
+                          className="px-3 py-1.5 border-[1.5px] border-[#191D23] rounded-md bg-[#FAF7F2] font-mono text-sm font-semibold text-[#191D23] focus:ring-2 focus:ring-[#1D4ED8] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 

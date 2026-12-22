@@ -85,6 +85,13 @@
       "when": 1789131800000,
       "tag": "0011_add_player_is_active",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1789131900000,
+      "tag": "0012_add_day_game_times",
+      "breakpoints": true
     }
   ]
 }

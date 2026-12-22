@@ -1,12 +1,48 @@
 import { addDays, format } from 'date-fns';
 import { isPlayerActive } from './playerFiltering';
 
+export const DAYS_OF_WEEK = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+] as const;
+
+export type DayOfWeekName = (typeof DAYS_OF_WEEK)[number];
+
+export interface GameTimeRange {
+  startTime: string;
+  endTime: string;
+}
+
+export type DayGameTimes = Partial<Record<DayOfWeekName, GameTimeRange>>;
+export type NormalizedDayGameTimes = Record<DayOfWeekName, GameTimeRange>;
+
+export const DEFAULT_GAME_TIME_RANGE: GameTimeRange = {
+  startTime: '06:30',
+  endTime: '08:00',
+};
+
+export const DEFAULT_DAY_GAME_TIMES: NormalizedDayGameTimes = {
+  Sunday: { ...DEFAULT_GAME_TIME_RANGE },
+  Monday: { ...DEFAULT_GAME_TIME_RANGE },
+  Tuesday: { ...DEFAULT_GAME_TIME_RANGE },
+  Wednesday: { ...DEFAULT_GAME_TIME_RANGE },
+  Thursday: { ...DEFAULT_GAME_TIME_RANGE },
+  Friday: { ...DEFAULT_GAME_TIME_RANGE },
+  Saturday: { ...DEFAULT_GAME_TIME_RANGE },
+};
+
 export interface SignupSettings {
   signupOpenDayOfWeek: number;
   signupOpenTime: string;
   signupCloseDayOfWeek: number;
   signupCloseTime: string;
   availableDays: string[];
+  dayGameTimes?: DayGameTimes;
 }
 
 export const DEFAULT_SIGNUP_SETTINGS: SignupSettings = {
@@ -15,6 +51,7 @@ export const DEFAULT_SIGNUP_SETTINGS: SignupSettings = {
   signupCloseDayOfWeek: 0,
   signupCloseTime: '16:00',
   availableDays: ['Monday', 'Tuesday', 'Thursday'],
+  dayGameTimes: DEFAULT_DAY_GAME_TIMES,
 };
 
 export function parseAvailableDays(rawAvailableDays: string | null | undefined): string[] {
@@ -146,6 +183,120 @@ export function parseTime(time: string): { hours: number; minutes: number } {
     hours: Number.isFinite(hours) ? hours : 0,
     minutes: Number.isFinite(minutes) ? minutes : 0,
   };
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+export function isValidTimeInput(rawTime: unknown): rawTime is string {
+  return typeof rawTime === 'string' && /^([01]\d|2[0-3]):([0-5]\d)(:[0-5]\d)?$/.test(rawTime);
+}
+
+export function isValidGameTimeRange(range: GameTimeRange): boolean {
+  if (!isValidTimeInput(range.startTime) || !isValidTimeInput(range.endTime)) {
+    return false;
+  }
+
+  const start = parseTime(range.startTime);
+  const end = parseTime(range.endTime);
+  return end.hours * 60 + end.minutes > start.hours * 60 + start.minutes;
+}
+
+export function normalizeGameTimeRange(
+  raw: unknown,
+  fallback: GameTimeRange = DEFAULT_GAME_TIME_RANGE,
+): GameTimeRange {
+  if (!isPlainRecord(raw)) {
+    return { ...fallback };
+  }
+
+  return {
+    startTime: normalizeTimeInputValue(
+      typeof raw.startTime === 'string' ? raw.startTime : undefined,
+      fallback.startTime,
+    ),
+    endTime: normalizeTimeInputValue(
+      typeof raw.endTime === 'string' ? raw.endTime : undefined,
+      fallback.endTime,
+    ),
+  };
+}
+
+export function normalizeDayGameTimes(raw: unknown): NormalizedDayGameTimes {
+  const normalized: NormalizedDayGameTimes = {
+    Sunday: { ...DEFAULT_GAME_TIME_RANGE },
+    Monday: { ...DEFAULT_GAME_TIME_RANGE },
+    Tuesday: { ...DEFAULT_GAME_TIME_RANGE },
+    Wednesday: { ...DEFAULT_GAME_TIME_RANGE },
+    Thursday: { ...DEFAULT_GAME_TIME_RANGE },
+    Friday: { ...DEFAULT_GAME_TIME_RANGE },
+    Saturday: { ...DEFAULT_GAME_TIME_RANGE },
+  };
+
+  if (!isPlainRecord(raw)) {
+    return normalized;
+  }
+
+  for (const day of DAYS_OF_WEEK) {
+    if (raw[day] !== undefined) {
+      normalized[day] = normalizeGameTimeRange(raw[day], DEFAULT_GAME_TIME_RANGE);
+    }
+  }
+
+  return normalized;
+}
+
+export function parseDayGameTimes(rawDayGameTimes: string | null | undefined): NormalizedDayGameTimes {
+  if (!rawDayGameTimes) {
+    return normalizeDayGameTimes(null);
+  }
+
+  try {
+    const parsed = JSON.parse(rawDayGameTimes);
+    return normalizeDayGameTimes(parsed);
+  } catch {
+    return normalizeDayGameTimes(null);
+  }
+}
+
+export function getGameTimeForDay(dayName: string, dayGameTimes?: DayGameTimes): GameTimeRange {
+  const rawRange = dayGameTimes?.[dayName as DayOfWeekName];
+  return normalizeGameTimeRange(rawRange, DEFAULT_GAME_TIME_RANGE);
+}
+
+export function getGameTimeForDate(dateStr: string, dayGameTimes?: DayGameTimes): GameTimeRange {
+  const dateObj = new Date(`${dateStr}T12:00:00`);
+  return getGameTimeForDay(format(dateObj, 'EEEE'), dayGameTimes);
+}
+
+export function formatGameTimeRange(
+  range: GameTimeRange,
+  options?: { separator?: string; lowercaseMeridiem?: boolean },
+): string {
+  const separator = options?.separator ?? '–';
+  const lowercaseMeridiem = options?.lowercaseMeridiem ?? false;
+  const normalized = normalizeGameTimeRange(range, DEFAULT_GAME_TIME_RANGE);
+  const start = parseTime(normalized.startTime);
+  const end = parseTime(normalized.endTime);
+
+  const formatPart = (hours: number, minutes: number) => {
+    const period = hours >= 12
+      ? (lowercaseMeridiem ? 'pm' : 'PM')
+      : (lowercaseMeridiem ? 'am' : 'AM');
+    const hour12 = hours % 12 === 0 ? 12 : hours % 12;
+    const minuteText = minutes.toString().padStart(2, '0');
+    return { text: `${hour12}:${minuteText}`, period };
+  };
+
+  const formattedStart = formatPart(start.hours, start.minutes);
+  const formattedEnd = formatPart(end.hours, end.minutes);
+
+  if (formattedStart.period === formattedEnd.period) {
+    return `${formattedStart.text}${separator}${formattedEnd.text} ${formattedEnd.period}`;
+  }
+
+  return `${formattedStart.text} ${formattedStart.period}${separator}${formattedEnd.text} ${formattedEnd.period}`;
 }
 
 function getDateTimeInWeek(weekSunday: Date, dayOfWeek: number, time: string): Date {
@@ -302,22 +453,41 @@ export function formatSignupExport({
   signups,
   unavailablePlayers = [],
   players = [],
+  dayGameTimes,
 }: {
   sunday: Date;
   dates: string[];
   signups: SignupLike[];
   unavailablePlayers?: UnavailableLike[];
   players?: PlayerLike[];
+  dayGameTimes?: DayGameTimes;
 }): string {
   if (!sunday || dates.length === 0) return '';
 
   const monday = addDays(sunday, 1);
   const weekStart = format(sunday, 'yyyy-MM-dd');
-  let text = `Week of ${format(monday, 'MMMM d')} // 6:30-8:00 am\n\n`;
+  const dateTimes = new Map<string, string>();
+  for (const dateStr of dates) {
+    const formattedTime = formatGameTimeRange(getGameTimeForDate(dateStr, dayGameTimes), {
+      separator: '-',
+      lowercaseMeridiem: true,
+    });
+    dateTimes.set(dateStr, formattedTime);
+  }
+  const uniqueTimes = new Set(dateTimes.values());
+  const hasUniformTime = uniqueTimes.size === 1;
+  const sharedTime = hasUniformTime ? Array.from(uniqueTimes)[0] : null;
+  let text = hasUniformTime && sharedTime
+    ? `Week of ${format(monday, 'MMMM d')} // ${sharedTime}\n\n`
+    : `Week of ${format(monday, 'MMMM d')}\n\n`;
 
   dates.forEach((dateStr) => {
     const dateObj = new Date(dateStr + 'T12:00:00');
     const dayName = format(dateObj, 'EEEE');
+    const dayTime = dateTimes.get(dateStr) ?? formatGameTimeRange(DEFAULT_GAME_TIME_RANGE, {
+      separator: '-',
+      lowercaseMeridiem: true,
+    });
     const daySignups = signups.filter((s) => s.date === dateStr);
     const registered = daySignups.filter((s) => s.status === 'registered');
     const waitlisted = daySignups.filter((s) => s.status === 'waitlisted');
@@ -329,7 +499,9 @@ export function formatSignupExport({
       status = 'PLAYABLE';
     }
 
-    text += `${dayName} - ${status}\n`;
+    text += hasUniformTime
+      ? `${dayName} - ${status}\n`
+      : `${dayName} (${dayTime}) - ${status}\n`;
     registered.forEach((s) => {
       text += `- ${s.name}\n`;
     });

@@ -110,6 +110,8 @@ describe('SignupsPage', () => {
       expect(screen.queryByText('Tuesday, January 20th')).not.toBeInTheDocument();
     });
     expect(screen.getByText('Thursday, January 22nd')).toBeInTheDocument();
+    expect(screen.getByTestId('upcoming-game-time-2026-01-19')).toHaveTextContent('6:30–8:00 AM');
+    expect(screen.getByTestId('upcoming-game-time-2026-01-22')).toHaveTextContent('6:30–8:00 AM');
 
     // Verify select is loaded
     const combobox = await screen.findByRole('combobox');
@@ -539,6 +541,149 @@ describe('SignupsPage', () => {
 
     // Button should revert to "Out This Week"
     expect(screen.getByRole('button', { name: 'Out This Week' })).toBeInTheDocument();
+  });
+
+  it('renders custom per-day game times on upcoming cards and Current Week cards', async () => {
+    (global.fetch as jest.Mock).mockImplementation((url: RequestInfo) => {
+      const requestUrl = String(url);
+      if (requestUrl === '/api/settings') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            signupOpenDayOfWeek: 0,
+            signupOpenTime: '12:00',
+            signupCloseDayOfWeek: 0,
+            signupCloseTime: '16:00',
+            availableDays: ['Monday', 'Thursday'],
+            dayGameTimes: {
+              Monday: { startTime: '06:30', endTime: '08:00' },
+              Wednesday: { startTime: '12:00', endTime: '13:30' },
+              Thursday: { startTime: '07:00', endTime: '08:30' },
+            },
+          }),
+        } as Response);
+      }
+      if (requestUrl === '/api/players') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => [
+            { id: 1, name: 'Alice' },
+            { id: 2, name: 'Bob' },
+          ],
+        } as Response);
+      }
+      if (requestUrl === '/api/signups') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => [
+            { id: 1, player_id: 1, name: 'Alice', date: '2026-01-14', status: 'registered', created_at: '2026-01-10T00:00:00.000Z' }, // Wednesday current week
+            { id: 2, player_id: 2, name: 'Bob', date: '2026-01-19', status: 'registered', created_at: '2026-01-10T00:00:00.000Z' }, // Monday upcoming
+          ],
+        } as Response);
+      }
+      if (requestUrl === '/api/signups?unavailable=1') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => [],
+        } as Response);
+      }
+      return Promise.resolve({ ok: false, status: 404, json: async () => ({}) } as Response);
+    });
+
+    await act(async () => {
+      render(<SignupsPage />);
+    });
+
+    expect(await screen.findByTestId('upcoming-game-time-2026-01-19')).toHaveTextContent('6:30–8:00 AM');
+    expect(screen.getByTestId('upcoming-game-time-2026-01-22')).toHaveTextContent('7:00–8:30 AM');
+    expect(screen.getByTestId('current-week-game-time-2026-01-14')).toHaveTextContent('12:00–1:30 PM');
+  });
+
+  it('exports per-day times when days differ and shared header time when days match a custom time', async () => {
+    const writeTextMock = jest.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, {
+      clipboard: {
+        writeText: writeTextMock,
+      },
+    });
+
+    let useUniformCustomTime = false;
+    (global.fetch as jest.Mock).mockImplementation((url: RequestInfo) => {
+      const requestUrl = String(url);
+      if (requestUrl === '/api/settings') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            signupOpenDayOfWeek: 0,
+            signupOpenTime: '12:00',
+            signupCloseDayOfWeek: 0,
+            signupCloseTime: '16:00',
+            availableDays: ['Monday', 'Thursday'],
+            dayGameTimes: useUniformCustomTime
+              ? {
+                  Monday: { startTime: '07:00', endTime: '08:30' },
+                  Thursday: { startTime: '07:00', endTime: '08:30' },
+                }
+              : {
+                  Monday: { startTime: '06:30', endTime: '08:00' },
+                  Thursday: { startTime: '07:00', endTime: '08:30' },
+                },
+          }),
+        } as Response);
+      }
+      if (requestUrl === '/api/players') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => [
+            { id: 1, name: 'Alice' },
+          ],
+        } as Response);
+      }
+      if (requestUrl === '/api/signups') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => [],
+        } as Response);
+      }
+      if (requestUrl === '/api/signups?unavailable=1') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => [],
+        } as Response);
+      }
+      return Promise.resolve({ ok: false, status: 404, json: async () => ({}) } as Response);
+    });
+
+    let unmount: () => void;
+    await act(async () => {
+      ({ unmount } = render(<SignupsPage />));
+    });
+
+    const exportBtn = await screen.findByRole('button', { name: 'Export' });
+    await act(async () => {
+      fireEvent.click(exportBtn);
+    });
+
+    expect(writeTextMock).toHaveBeenCalledWith(expect.stringContaining('Week of January 19\n\n'));
+    expect(writeTextMock).toHaveBeenCalledWith(expect.stringContaining('Monday (6:30-8:00 am) - OPEN'));
+    expect(writeTextMock).toHaveBeenCalledWith(expect.stringContaining('Thursday (7:00-8:30 am) - OPEN'));
+
+    unmount!();
+    writeTextMock.mockClear();
+    useUniformCustomTime = true;
+
+    await act(async () => {
+      render(<SignupsPage />);
+    });
+
+    const uniformExportBtn = await screen.findByRole('button', { name: 'Export' });
+    await act(async () => {
+      fireEvent.click(uniformExportBtn);
+    });
+
+    expect(writeTextMock).toHaveBeenCalledWith(expect.stringContaining('Week of January 19 // 7:00-8:30 am'));
+    expect(writeTextMock).toHaveBeenCalledWith(expect.stringContaining('Monday - OPEN'));
+    expect(writeTextMock).toHaveBeenCalledWith(expect.stringContaining('Thursday - OPEN'));
   });
 
   it('renders 3v3 court sheet, persists selected player in localStorage, and offers 1-tap Leave Spot', async () => {
