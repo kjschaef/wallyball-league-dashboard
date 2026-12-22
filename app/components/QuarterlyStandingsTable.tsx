@@ -18,9 +18,18 @@ interface StandingPlayer {
 interface QuarterlyStandingsTableProps {
   season?: string;
   showAllPlayers?: boolean;
+  focusedPlayerId?: number | null;
+  onSelectPlayer?: (playerId: number) => void;
+  onOpenDossier?: (playerId: number) => void;
 }
 
-export function QuarterlyStandingsTable({ season, showAllPlayers = false }: QuarterlyStandingsTableProps) {
+export function QuarterlyStandingsTable({
+  season,
+  showAllPlayers = false,
+  focusedPlayerId = null,
+  onSelectPlayer,
+  onOpenDossier,
+}: QuarterlyStandingsTableProps) {
   const [standings, setStandings] = useState<StandingPlayer[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -34,13 +43,9 @@ export function QuarterlyStandingsTable({ season, showAllPlayers = false }: Quar
         if (!res.ok) throw new Error('Failed to fetch season stats');
         const data: StandingPlayer[] = await res.json();
 
-        // Calculate threshold (50 games if any players meet it, else 1 unless showAllPlayers is on)
         const threshold = getPlayerThreshold(data || [], showAllPlayers);
+        const filtered = (data || []).filter((p) => (p.record?.totalGames ?? 0) >= threshold);
 
-        // Filter players who meet the threshold
-        const filtered = (data || []).filter(p => (p.record?.totalGames ?? 0) >= threshold);
-
-        // Sort by win percentage descending, then total wins
         filtered.sort((a, b) => {
           if (b.winPercentage !== a.winPercentage) return b.winPercentage - a.winPercentage;
           return (b.record?.wins ?? 0) - (a.record?.wins ?? 0);
@@ -59,81 +64,111 @@ export function QuarterlyStandingsTable({ season, showAllPlayers = false }: Quar
 
   if (loading) {
     return (
-      <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm space-y-3">
-        <div className="h-6 w-48 bg-gray-200 rounded animate-pulse" />
-        <div className="h-32 bg-gray-100 rounded-lg animate-pulse" />
+      <div className="varsity-card p-5 space-y-3">
+        <div className="h-6 w-48 bg-[#F1ECE1] rounded animate-pulse" />
+        <div className="h-32 bg-[#FAF7F2] rounded-lg animate-pulse" />
       </div>
     );
   }
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="varsity-card p-4 sm:p-5 space-y-4">
+      <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#E5DEC9]">
         <div>
-          <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-            <span>🏆 Season Standings</span>
+          <h2 className="font-display text-lg font-extrabold tracking-tight text-[#191D23]">
+            Season Standings
           </h2>
-          <p className="text-xs text-gray-500">Ranked by Win % & Match Record</p>
+          <p className="text-xs text-[#525866]">
+            Ranked by Win % &amp; Match Record{onSelectPlayer ? ' · Click row to filter chart' : ''}
+          </p>
         </div>
-        <span className="text-xs font-semibold px-2.5 py-1 bg-blue-50 text-blue-700 rounded-full border border-blue-100">
+        <span className="text-xs font-mono font-bold px-2.5 py-1 bg-[#191D23] text-[#F59E0B] rounded-md shrink-0">
           {standings.length} Active Players
         </span>
       </div>
 
       {standings.length === 0 ? (
-        <div className="text-center py-8 text-gray-500 text-sm">
+        <div className="text-center py-8 text-[#525866] text-sm">
           No match records found for this season.
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-left text-sm border-collapse">
             <thead>
-              <tr className="border-b border-gray-200 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                <th className="py-2.5 px-2 text-center w-10">#</th>
-                <th className="py-2.5 px-3">Player</th>
-                <th className="py-2.5 px-3 text-right">Win %</th>
-                <th className="py-2.5 px-3 text-center">Record</th>
-                <th className="py-2.5 px-3 text-right">Games</th>
+              <tr className="border-b-[1.5px] border-[#191D23] text-xs font-bold text-[#525866] uppercase tracking-wider">
+                <th className="py-2 px-2 text-center w-10">#</th>
+                <th className="py-2 px-3">Player</th>
+                <th className="py-2 px-3 text-right">Win %</th>
+                <th className="py-2 px-3 text-center">Record</th>
+                <th className="py-2 px-3 text-right">Games</th>
+                {onOpenDossier && <th className="py-2 pl-2 text-right">Bio</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
+            <tbody className="divide-y divide-[#E5DEC9]">
               {standings.map((player, idx) => {
                 const rank = idx + 1;
                 const winRate = player.winPercentage;
+                const isFocused = focusedPlayerId === player.id;
                 const winRateColor =
-                  winRate >= 55 ? 'text-emerald-600 font-bold' :
-                  winRate >= 45 ? 'text-amber-600 font-semibold' :
-                  'text-rose-600 font-semibold';
+                  winRate >= 55 ? 'text-[#15803D]' :
+                  winRate >= 45 ? 'text-[#191D23]' :
+                  'text-[#DC2626]';
 
                 return (
-                  <tr key={player.id} className="hover:bg-gray-50/70 transition-colors">
-                    <td className="py-2.5 px-2 text-center text-xs font-bold text-gray-400">
+                  <tr
+                    key={player.id}
+                    onClick={onSelectPlayer ? () => onSelectPlayer(player.id) : undefined}
+                    className={`transition-colors ${
+                      onSelectPlayer ? 'cursor-pointer' : ''
+                    } ${isFocused ? 'bg-[#F1ECE1]' : 'hover:bg-[#FAF7F2]'}`}
+                  >
+                    <td className="py-2.5 px-2 text-center font-mono text-xs font-bold">
                       {rank <= 3 ? (
-                        <span className={`inline-flex items-center justify-center w-5 h-5 rounded-full text-xs font-bold ${
-                          rank === 1 ? 'bg-amber-100 text-amber-800' :
-                          rank === 2 ? 'bg-slate-200 text-slate-700' :
-                          'bg-orange-100 text-orange-800'
-                        }`}>
+                        <span
+                          className={`inline-flex items-center justify-center w-6 h-6 rounded text-xs font-extrabold border border-[#191D23] ${
+                            rank === 1
+                              ? 'bg-[#F59E0B] text-[#191D23]'
+                              : rank === 2
+                                ? 'bg-[#191D23] text-white'
+                                : 'bg-[#F1ECE1] text-[#191D23]'
+                          }`}
+                        >
                           {rank}
                         </span>
                       ) : (
-                        rank
+                        <span className="text-[#525866]">{rank}</span>
                       )}
                     </td>
                     <td className="py-2.5 px-3">
-                      <span className="font-semibold text-gray-900">{player.name}</span>
+                      <span className={`font-bold text-[#191D23] ${isFocused ? 'underline decoration-[#1D4ED8] decoration-2 underline-offset-2' : ''}`}>
+                        {player.name}
+                      </span>
                     </td>
-                    <td className={`py-2.5 px-3 text-right ${winRateColor}`}>
+                    <td className={`py-2.5 px-3 text-right font-mono font-bold ${winRateColor}`}>
                       {winRate.toFixed(1)}%
                     </td>
-                    <td className="py-2.5 px-3 text-center text-xs">
-                      <span className="text-emerald-600 font-medium">{player.record?.wins ?? 0}</span>
-                      <span className="text-gray-400 mx-1">-</span>
-                      <span className="text-rose-600 font-medium">{player.record?.losses ?? 0}</span>
+                    <td className="py-2.5 px-3 text-center font-mono text-xs">
+                      <span className="text-[#15803D] font-bold">{player.record?.wins ?? 0}</span>
+                      <span className="text-[#525866] mx-1">-</span>
+                      <span className="text-[#DC2626] font-bold">{player.record?.losses ?? 0}</span>
                     </td>
-                    <td className="py-2.5 px-3 text-right text-xs font-medium text-gray-600">
+                    <td className="py-2.5 px-3 text-right font-mono text-xs font-semibold text-[#525866]">
                       {player.record?.totalGames ?? 0}
                     </td>
+                    {onOpenDossier && (
+                      <td className="py-2.5 pl-2 text-right">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenDossier(player.id);
+                          }}
+                          className="text-xs font-bold text-[#1D4ED8] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] rounded px-1"
+                        >
+                          Bio
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 );
               })}

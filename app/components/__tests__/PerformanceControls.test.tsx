@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, act, screen, fireEvent, waitFor } from '@testing-library/react';
+import '@testing-library/jest-dom';
 import { PerformanceControls } from '../PerformanceControls';
 
 // Mock react-select to a simple input for testability
@@ -68,5 +69,25 @@ describe('PerformanceControls', () => {
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ action: 'reset' }));
 
     // Export button removed from UI; no export action expected
+  });
+
+  it('groups Season selector and Metric toggle on the same mobile row with nowrap buttons', async () => {
+    const onChange = jest.fn();
+    await act(async () => {
+      render(React.createElement(PerformanceControls, { season: 'current', metric: 'winPercentage', compare: [], onChange }));
+    });
+
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+
+    const seasonSelect = screen.getByLabelText('Season');
+    const winPctBtn = screen.getByRole('button', { name: 'Win %' });
+    const eloBtn = screen.getByRole('button', { name: 'Power Ranking' });
+
+    const rowContainer = seasonSelect.parentElement?.parentElement;
+    expect(rowContainer).not.toBeNull();
+    expect(rowContainer).toHaveClass('flex', 'items-end', 'w-full');
+    expect(rowContainer).toContainElement(eloBtn);
+    expect(winPctBtn).toHaveClass('whitespace-nowrap');
+    expect(eloBtn).toHaveClass('whitespace-nowrap');
   });
 });

@@ -1,5 +1,6 @@
 'use client';
 
+import { Trophy, BarChart3, Target, ShieldCheck } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -7,6 +8,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from './ui/dialog';
+import { PROVISIONAL_THRESHOLD } from '../lib/elo';
 
 interface PowerRankingsExplainerModalProps {
   isOpen: boolean;
@@ -16,154 +18,134 @@ interface PowerRankingsExplainerModalProps {
 export function PowerRankingsExplainerModal({ isOpen, onClose }: PowerRankingsExplainerModalProps) {
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-6 bg-white rounded-2xl shadow-xl">
-        <DialogHeader className="space-y-1.5 pb-3 border-b border-gray-100">
-          <DialogTitle className="text-xl font-bold text-gray-900 flex items-center gap-2">
-            <span>⚡ How League Power Rankings Work</span>
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-6 bg-white rounded-[12px] border-2 border-[#191D23] shadow-[4px_4px_0_#191D23]">
+        <DialogHeader className="space-y-1.5 pb-3 border-b-2 border-[#191D23]">
+          <DialogTitle className="font-display text-xl font-extrabold text-[#191D23]">
+            How League Power Rankings Work
           </DialogTitle>
-          <DialogDescription className="text-xs text-gray-500">
-            A transparent guide to player ratings, match calculations, and skill tiers in the Wallyball League.
+          <DialogDescription className="text-xs text-[#525866]">
+            A transparent guide to player ratings, match calculations, and skill tiers in CFA Wallyball.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 pt-2 text-gray-800">
-          {/* Card 1: Season Race vs Power Rankings */}
-          <div className="bg-gradient-to-br from-indigo-50/70 to-blue-50/40 p-4 rounded-xl border border-indigo-100 space-y-2">
+        <div className="space-y-4 pt-2 text-[#191D23]">
+          {/* Season Race vs Power Rankings */}
+          <div className="bg-[#FAF7F2] p-4 rounded-[10px] border-[1.5px] border-[#191D23] space-y-2.5">
             <div className="flex items-center gap-2">
-              <span className="text-lg">🏆</span>
-              <h3 className="text-sm font-bold text-indigo-950">
+              <Trophy className="w-4 h-4 text-[#D97706]" />
+              <h3 className="font-display text-sm font-extrabold text-[#191D23]">
                 Season Race vs. League Power Rankings
               </h3>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 text-xs">
-              <div className="bg-white/90 p-3 rounded-lg border border-indigo-100 shadow-xs">
-                <span className="font-bold text-indigo-900 block mb-1">🏆 Season Race (Standings)</span>
-                <p className="text-gray-600 leading-relaxed">
-                  Evaluates performance <strong className="text-gray-800">this quarter only</strong> based on win percentage, games won, and point differential. Resets to 0 every 3 months.
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              <div className="bg-white p-3 rounded-lg border border-[#191D23]/30">
+                <span className="font-bold text-[#191D23] block mb-1">Season Race (Standings)</span>
+                <p className="text-[#525866] leading-relaxed">
+                  Tracks performance <strong className="text-[#191D23]">this quarter only</strong> based on win percentage and games won. Resets every 3 months.
                 </p>
               </div>
-              <div className="bg-white/90 p-3 rounded-lg border border-indigo-100 shadow-xs">
-                <span className="font-bold text-indigo-900 block mb-1">⚡ League Power Rankings</span>
-                <p className="text-gray-600 leading-relaxed">
-                  Your <strong className="text-gray-800">permanent career skill rating</strong> (starts at 1500). Persists across seasons and adjusts based on opponent strength and score margins.
+              <div className="bg-[#191D23] text-[#FAF7F2] p-3 rounded-lg border border-[#191D23]">
+                <span className="font-bold text-[#F59E0B] block mb-1">League Power Rankings</span>
+                <p className="text-slate-300 leading-relaxed">
+                  Your <strong className="text-white">permanent career Elo rating</strong> (starts at 1500). Persists across seasons and accounts for opponent strength and point margins.
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Card 2: Scored vs Unscored Games */}
-          <div className="bg-gradient-to-br from-amber-50/80 to-orange-50/40 p-4 rounded-xl border border-amber-200/80 space-y-2.5">
+          {/* Scored vs Unscored Games */}
+          <div className="bg-[#FEF3C7]/60 p-4 rounded-[10px] border-[1.5px] border-[#191D23] space-y-2.5">
             <div className="flex items-center gap-2">
-              <span className="text-lg">📊</span>
-              <h3 className="text-sm font-bold text-amber-950">
-                Scored Games vs. Unscored Games (Why Exact Scores Matter)
+              <BarChart3 className="w-4 h-4 text-[#D97706]" />
+              <h3 className="font-display text-sm font-extrabold text-[#191D23]">
+                Scored Games vs. Unscored Games
               </h3>
             </div>
-            <p className="text-xs text-amber-900 leading-relaxed">
-              The Power Ranking system rewards dominant victories through a dynamic <strong>Margin of Victory (MOV)</strong> multiplier:
+            <p className="text-xs text-[#191D23]/80 leading-relaxed">
+              Dominant wins earn larger rating swings through a logarithmic <strong>Margin of Victory (MOV)</strong> multiplier:
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-              <div className="bg-white/90 p-3 rounded-lg border border-amber-200 shadow-xs space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-amber-900">Scored Games (Point Totals)</span>
-                  <span className="text-[10px] font-extrabold bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">
+              <div className="bg-white p-3 rounded-lg border border-[#191D23]/30 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-[#191D23]">Scored Games</span>
+                  <span className="font-mono text-[11px] font-bold bg-[#F59E0B] text-[#191D23] px-1.5 py-0.5 rounded">
                     Up to 2.0x Multiplier
                   </span>
                 </div>
-                <p className="text-gray-600 leading-relaxed">
-                  When exact scores are recorded (e.g. 21–11), wide point spreads scale the rating delta up to <strong className="text-amber-800">2.0x</strong>. Decisive blowouts move rankings significantly faster than narrow 21–20 sets.
+                <p className="text-[#525866] leading-relaxed">
+                  When exact point scores are logged (e.g. 11–5), wider spreads scale the delta up to <strong>2.0x</strong>.
                 </p>
               </div>
-              <div className="bg-white/90 p-3 rounded-lg border border-amber-200 shadow-xs space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-gray-800">Unscored Games (Wins Only)</span>
-                  <span className="text-[10px] font-extrabold bg-gray-100 text-gray-700 px-1.5 py-0.5 rounded">
+              <div className="bg-white p-3 rounded-lg border border-[#191D23]/30 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-[#191D23]">Unscored Games</span>
+                  <span className="font-mono text-[11px] font-bold bg-[#F1ECE1] text-[#191D23] px-1.5 py-0.5 rounded">
                     1.0x Baseline
                   </span>
                 </div>
-                <p className="text-gray-600 leading-relaxed">
-                  If only game wins are entered without point totals, games are evaluated at the <strong className="text-gray-700">1.0x minimum baseline</strong>. Unscored games have <em>substantially less effect</em> on Power Rankings.
+                <p className="text-[#525866] leading-relaxed">
+                  When only game wins are entered without point totals, games use the flat <strong>1.0x baseline multiplier</strong>.
                 </p>
               </div>
             </div>
-            <div className="bg-amber-100/60 rounded-lg p-2 text-[11px] text-amber-900 font-medium flex items-center gap-1.5">
-              <span>💡</span>
-              <span>Always enter exact point scores when recording matches to ensure full rating impact from commanding wins!</span>
+          </div>
+
+          {/* Opponent Strength & Upsets */}
+          <div className="bg-[#FAF7F2] p-4 rounded-[10px] border-[1.5px] border-[#191D23] space-y-2">
+            <div className="flex items-center gap-2">
+              <Target className="w-4 h-4 text-[#15803D]" />
+              <h3 className="font-display text-sm font-extrabold text-[#191D23]">
+                Opponent Strength &amp; Upset Bonuses
+              </h3>
+            </div>
+            <div className="space-y-1.5 text-xs text-[#525866] leading-relaxed">
+              <p>• <strong className="text-[#191D23]">Team Average Ratings:</strong> Each side&apos;s pre-match average Elo sets the expected win probability.</p>
+              <p>• <strong className="text-[#191D23]">Expected vs. Unexpected:</strong> Beating a higher-ranked team moves your rating significantly more than defeating lower-ranked opponents.</p>
+              <p>• <strong className="text-[#191D23]">UPSET Stamp:</strong> When an underdog team wins, the match earns an <span className="inline-block bg-[#FEF3C7] text-[#92400E] border border-[#191D23] font-bold px-1.5 py-0.5 rounded text-[10px] uppercase">Upset</span> badge in match history.</p>
             </div>
           </div>
 
-          {/* Card 3: Opponent Strength & Upsets */}
-          <div className="bg-gradient-to-br from-emerald-50/70 to-teal-50/40 p-4 rounded-xl border border-emerald-100 space-y-2">
+          {/* Provisional & Tiers */}
+          <div className="bg-white p-4 rounded-[10px] border-[1.5px] border-[#191D23] space-y-3">
             <div className="flex items-center gap-2">
-              <span className="text-lg">🎯</span>
-              <h3 className="text-sm font-bold text-emerald-950">
-                Opponent Strength & Upset Bonuses
+              <ShieldCheck className="w-4 h-4 text-[#1D4ED8]" />
+              <h3 className="font-display text-sm font-extrabold text-[#191D23]">
+                Provisional Calibration &amp; Skill Tiers
               </h3>
             </div>
-            <div className="space-y-1.5 text-xs text-gray-600 leading-relaxed">
-              <p>
-                • <strong>Team Average Ratings</strong>: Before each match, each side&apos;s team average Power Ranking determines the expected probability of winning.
-              </p>
-              <p>
-                • <strong>Expected vs. Unexpected</strong>: Defeating a higher-ranked team yields a much larger rating increase than beating beginners. Conversely, losing to top players causes minimal point loss.
-              </p>
-              <p>
-                • <strong>🔥 Upset Bonus</strong>: When an underdog team defeats a significantly higher-ranked opponent, players receive high-impact bonus swings highlighted with an <span className="inline-block bg-rose-100 text-rose-700 font-bold px-1.5 py-0.2 rounded text-[10px]">UPSET</span> badge in match history.
-              </p>
-            </div>
-          </div>
-
-          {/* Card 4: Provisional Status & Skill Tiers */}
-          <div className="bg-gradient-to-br from-slate-50 to-gray-50 p-4 rounded-xl border border-gray-200 space-y-3">
-            <div className="flex items-center gap-2">
-              <span className="text-lg">🔰</span>
-              <h3 className="text-sm font-bold text-gray-900">
-                Provisional Calibration & Skill Tiers
-              </h3>
-            </div>
-
-            <div className="text-xs text-gray-600 space-y-1.5">
-              <p>
-                • <strong>Provisional Rating <span className="inline-block bg-amber-100 text-amber-800 font-bold px-1.5 py-0.2 rounded text-[10px]">PROV (X/10)</span></strong>: A player&apos;s first 10 career games are provisional. Ratings have higher sensitivity during calibration to quickly settle players into their true skill tier.
-              </p>
-              <p>
-                • <strong>Established Ratings</strong>: After 10 games, the provisional tag is removed and rating changes stabilize into veteran rates.
-              </p>
-            </div>
-
-            <div className="pt-2 border-t border-gray-200/80">
-              <span className="text-xs font-bold text-gray-800 block mb-2">Skill Tier Benchmarks</span>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                <div className="bg-white p-2 rounded-lg border border-blue-100 text-center shadow-2xs">
-                  <span className="text-base block mb-0.5">💎</span>
-                  <span className="font-bold text-blue-900 block">Diamond</span>
-                  <span className="text-[10px] text-gray-500">1650+ Power Ranking</span>
-                </div>
-                <div className="bg-white p-2 rounded-lg border border-amber-100 text-center shadow-2xs">
-                  <span className="text-base block mb-0.5">🥇</span>
-                  <span className="font-bold text-amber-900 block">Gold</span>
-                  <span className="text-[10px] text-gray-500">1525–1649</span>
-                </div>
-                <div className="bg-white p-2 rounded-lg border border-slate-200 text-center shadow-2xs">
-                  <span className="text-base block mb-0.5">🥈</span>
-                  <span className="font-bold text-slate-800 block">Silver</span>
-                  <span className="text-[10px] text-gray-500">1400–1524</span>
-                </div>
-                <div className="bg-white p-2 rounded-lg border border-orange-100 text-center shadow-2xs">
-                  <span className="text-base block mb-0.5">🥉</span>
-                  <span className="font-bold text-amber-950 block">Bronze</span>
-                  <span className="text-[10px] text-gray-500">&lt; 1400</span>
-                </div>
+            <p className="text-xs text-[#525866]">
+              A player&apos;s first <strong className="text-[#191D23]">{PROVISIONAL_THRESHOLD} career games</strong> are marked{' '}
+              <span className="inline-block font-mono bg-[#FEF3C7] text-[#92400E] border border-[#191D23]/40 font-bold px-1.5 py-0.5 rounded text-[10px]">
+                PROV (X/{PROVISIONAL_THRESHOLD})
+              </span>{' '}
+              with a higher K-factor (48) so ratings quickly settle into their true tier.
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+              <div className="bg-[#FAF7F2] p-2.5 rounded-lg border border-[#191D23]/30 text-center">
+                <span className="font-display font-extrabold text-[#1D4ED8] block">Diamond</span>
+                <span className="font-mono text-[#525866]">1650+</span>
+              </div>
+              <div className="bg-[#FAF7F2] p-2.5 rounded-lg border border-[#191D23]/30 text-center">
+                <span className="font-display font-extrabold text-[#D97706] block">Gold</span>
+                <span className="font-mono text-[#525866]">1525–1649</span>
+              </div>
+              <div className="bg-[#FAF7F2] p-2.5 rounded-lg border border-[#191D23]/30 text-center">
+                <span className="font-display font-extrabold text-[#191D23] block">Silver</span>
+                <span className="font-mono text-[#525866]">1400–1524</span>
+              </div>
+              <div className="bg-[#FAF7F2] p-2.5 rounded-lg border border-[#191D23]/30 text-center">
+                <span className="font-display font-extrabold text-[#9A3412] block">Bronze</span>
+                <span className="font-mono text-[#525866]">&lt; 1400</span>
               </div>
             </div>
           </div>
         </div>
 
-        <div className="pt-4 border-t border-gray-100 flex justify-end">
+        <div className="pt-4 border-t border-[#E5DEC9] flex justify-end">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-lg transition-colors cursor-pointer"
+            className="varsity-btn px-4 py-2 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-bold text-xs rounded-md cursor-pointer"
           >
             Got it, close
           </button>

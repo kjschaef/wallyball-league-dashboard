@@ -36,6 +36,14 @@ test.describe('Dashboard Two-Column Split & Power Rankings', () => {
     await expect(eloBtn).toBeVisible();
     await eloBtn.click();
     await expect(eloBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Verify clicking a standings row highlights the chart and shows the Clear focus chip
+    const firstPlayerRow = leftCol.locator('tbody tr').first();
+    await firstPlayerRow.click();
+    const clearFocusBtn = page.getByRole('button', { name: /Clear focus/i });
+    await expect(clearFocusBtn).toBeVisible();
+    await clearFocusBtn.click();
+    await expect(clearFocusBtn).not.toBeVisible();
   });
 
   test('supports 1-tap switching between Season Race and Power Rankings on mobile', async ({ page }) => {
@@ -59,6 +67,21 @@ test.describe('Dashboard Two-Column Split & Power Rankings', () => {
     // Switch back to Season Race tab
     await seasonTab.click();
     await expect(page.getByText(/Season Standings/i)).toBeVisible();
+
+    // Verify Season selector and Power Ranking metric toggle share the same row on mobile
+    const seasonSelect = page.locator('#season-select');
+    const eloBtn = page.getByRole('button', { name: 'Power Ranking', exact: true });
+    await expect(seasonSelect).toBeVisible();
+    await expect(eloBtn).toBeVisible();
+
+    const seasonBox = await seasonSelect.boundingBox();
+    const eloBox = await eloBtn.boundingBox();
+    expect(seasonBox).not.toBeNull();
+    expect(eloBox).not.toBeNull();
+    if (seasonBox && eloBox) {
+      expect(Math.abs(seasonBox.y - eloBox.y)).toBeLessThanOrEqual(4);
+      expect(seasonBox.x + seasonBox.width).toBeLessThanOrEqual(eloBox.x);
+    }
   });
 
   test('opens the "How it works" Power Rankings explainer modal', async ({ page }) => {

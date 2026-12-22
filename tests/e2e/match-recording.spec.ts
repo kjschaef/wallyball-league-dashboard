@@ -7,12 +7,11 @@ test.describe('Match Recording Flow', () => {
   });
 
   test('should record a match with admin authentication', async ({ page }) => {
-    // 1. Open the FAB and select Record Match
-    await page.getByTitle('Actions').click();
-    await page.getByRole('menuitem', { name: 'Record Match' }).click();
+    // 1. Open Record Match from the global navbar
+    await page.getByRole('navigation', { name: 'Main Navigation' }).getByRole('button', { name: /Log Match/i }).click();
 
     // 2. Wait for the Record Match modal to appear and players to load
-    const modal = page.locator('.fixed.inset-0').locator('.bg-white');
+    const modal = page.locator('.fixed.inset-0 > .bg-white');
     await expect(modal.getByRole('heading', { name: 'Record Match' })).toBeVisible();
 
     // Locate team sections by their heading text
@@ -81,12 +80,11 @@ test.describe('Match Recording Flow', () => {
   });
 
   test('should record a match with detailed individual game scores', async ({ page }) => {
-    // 1. Open the FAB and select Record Match
-    await page.getByTitle('Actions').click();
-    await page.getByRole('menuitem', { name: 'Record Match' }).click();
+    // 1. Open Record Match from the global navbar
+    await page.getByRole('navigation', { name: 'Main Navigation' }).getByRole('button', { name: /Log Match/i }).click();
 
     // 2. Wait for the Record Match modal to appear and players to load
-    const modal = page.locator('.fixed.inset-0').locator('.bg-white');
+    const modal = page.locator('.fixed.inset-0 > .bg-white');
     await expect(modal.getByRole('heading', { name: 'Record Match' })).toBeVisible();
 
     const teamOneSection = modal.locator('div.space-y-3').filter({ hasText: 'Team One' });
@@ -168,12 +166,11 @@ test.describe('Match Recording Flow', () => {
   });
 
   test('should show error for invalid password', async ({ page }) => {
-    // 1. Open the FAB and select Record Match
-    await page.getByTitle('Actions').click();
-    await page.getByRole('menuitem', { name: 'Record Match' }).click();
+    // 1. Open Record Match from the global navbar
+    await page.getByRole('navigation', { name: 'Main Navigation' }).getByRole('button', { name: /Log Match/i }).click();
 
     // 2. Wait for modal
-    const modal = page.locator('.fixed.inset-0').locator('.bg-white');
+    const modal = page.locator('.fixed.inset-0 > .bg-white');
     await expect(modal.getByRole('heading', { name: 'Record Match' })).toBeVisible();
 
     const teamOneSection = modal.locator('div.space-y-3').filter({ hasText: 'Team One' });
@@ -278,7 +275,7 @@ test.describe('Match Recording Flow', () => {
       });
     });
 
-    await page.getByRole('button', { name: 'Chat Assistant' }).click();
+    await page.getByRole('navigation', { name: 'Main Navigation' }).getByRole('button', { name: /Coach AI/i }).click();
     await expect(page.getByRole('button', { name: /Log today's matches/i })).toBeVisible();
 
     const fileInput = page.getByTestId('whiteboard-file-input');
@@ -293,5 +290,27 @@ test.describe('Match Recording Flow', () => {
 
     await page.getByRole('button', { name: /Confirm & log 1 match for 2026-10-23/i }).click();
     await expect(page.getByText(/Logged 1 match for 2026-10-23/i)).toBeVisible();
+  });
+
+  test('keeps the date picker within the Record Match modal bounds on mobile', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto('/');
+
+    await page.getByRole('navigation', { name: 'Main Navigation' }).getByRole('button', { name: /Log Match/i }).click();
+
+    const modal = page.locator('.fixed.inset-0 > .bg-white');
+    await expect(modal.getByRole('heading', { name: 'Record Match' })).toBeVisible();
+
+    const dateInput = modal.locator('#match-date');
+    await expect(dateInput).toBeVisible();
+
+    const modalBox = await modal.boundingBox();
+    const dateBox = await dateInput.boundingBox();
+    expect(modalBox).not.toBeNull();
+    expect(dateBox).not.toBeNull();
+    if (modalBox && dateBox) {
+      expect(dateBox.x).toBeGreaterThanOrEqual(modalBox.x);
+      expect(dateBox.x + dateBox.width).toBeLessThanOrEqual(modalBox.x + modalBox.width);
+    }
   });
 });

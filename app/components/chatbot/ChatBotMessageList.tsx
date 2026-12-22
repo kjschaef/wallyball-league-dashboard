@@ -76,7 +76,13 @@ export function ChatBotMessageList({
 
       {messages.map((message, index) => (
         <div key={index} className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-          <div className={`max-w-[80%] ${message.role === 'user' ? 'bg-blue-600 text-white' : 'bg-gray-100'} rounded-lg p-3`}>
+          <div
+            className={`max-w-[82%] rounded-lg p-3 border-[1.5px] border-[#191D23] ${
+              message.role === 'user'
+                ? 'bg-[#1D4ED8] text-white shadow-[2px_2px_0_#191D23]'
+                : 'bg-white text-[#191D23] shadow-[2px_2px_0_#191D23]'
+            }`}
+          >
             <div className="flex items-start gap-2">
               {message.role === 'assistant' && <Bot className="h-4 w-4 mt-0.5 flex-shrink-0" />}
               {message.role === 'user' && <User className="h-4 w-4 mt-0.5 flex-shrink-0" />}

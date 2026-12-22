@@ -3,12 +3,17 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import '@testing-library/jest-dom';
 import SignupsPage from '@/app/signups/page';
 
+jest.mock('@/app/components/ChatBot', () => ({
+  ChatBot: () => null,
+}));
+
 describe('SignupsPage', () => {
   const alertMock = jest.fn();
   const confirmMock = jest.fn(() => true);
 
   beforeEach(() => {
     jest.clearAllMocks();
+    window.localStorage.clear();
     jest.useFakeTimers().setSystemTime(new Date('2026-01-11T18:30:00.000Z').getTime());
     window.alert = alertMock;
     window.confirm = confirmMock;
@@ -138,8 +143,10 @@ describe('SignupsPage', () => {
     const removePlayerButtons = await screen.findAllByTitle('Remove player');
     expect(removePlayerButtons).toHaveLength(1);
 
-    // Use findByText for assertion to ensure it's fully rendered
-    expect(await screen.findByText('1.')).toBeInTheDocument();
+    // Both court sheets render slot label '1.' and Bob has a remove button on his slot
+    const firstSlotLabels = await screen.findAllByText('1.');
+    expect(firstSlotLabels.length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('button', { name: 'Remove Bob' })).toBeInTheDocument();
   });
 
   it('renders unavailable players with remove controls', async () => {
@@ -677,6 +684,97 @@ describe('SignupsPage', () => {
     expect(writeTextMock).toHaveBeenCalledWith(expect.stringContaining('Week of January 19 // 7:00-8:30 am'));
     expect(writeTextMock).toHaveBeenCalledWith(expect.stringContaining('Monday - OPEN'));
     expect(writeTextMock).toHaveBeenCalledWith(expect.stringContaining('Thursday - OPEN'));
+  });
+
+  it('renders 3v3 court sheet, persists selected player in localStorage, and offers 1-tap Leave Spot', async () => {
+    window.localStorage.setItem('cfa_wallyball_player_id', '2');
+
+    await act(async () => {
+      render(<SignupsPage />);
+    });
+
+    expect(await screen.findAllByText('3v3 Court Sheet')).toHaveLength(2);
+    expect(screen.getAllByText('Open Slot').length).toBeGreaterThanOrEqual(5);
+
+    const combobox = await screen.findByRole('combobox');
+    expect(combobox).toHaveValue('2');
+    expect(screen.getByText('Remembered on this device')).toBeInTheDocument();
+    expect(screen.getByText('You')).toBeInTheDocument();
+
+    const leaveButton = await screen.findByRole('button', { name: 'Leave Spot' });
+    await act(async () => {
+      fireEvent.click(leaveButton);
+    });
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        '/api/signups',
+        expect.objectContaining({
+          method: 'DELETE',
+          body: JSON.stringify({ id: 1 }),
+        })
+      );
+    });
+    expect(confirmMock).not.toHaveBeenCalled();
+
+    // Changing selection updates localStorage
+    await act(async () => {
+      fireEvent.change(combobox, { target: { value: '1' } });
+    });
+    expect(window.localStorage.getItem('cfa_wallyball_player_id')).toBe('1');
+  });
+
+  it('opens a styled AlertDialog instead of window.confirm when removing another player or unavailable entry', async () => {
+    await act(async () => {
+      render(<SignupsPage />);
+    });
+
+    const removeBobButton = await screen.findByRole('button', { name: 'Remove Bob' });
+    await act(async () => {
+      fireEvent.click(removeBobButton);
+    });
+
+    expect(confirmMock).not.toHaveBeenCalled();
+    expect(await screen.findByRole('heading', { name: 'Remove Player Signup' })).toBeInTheDocument();
+
+    const confirmRemoveBtn = screen.getByRole('button', { name: 'Remove' });
+    await act(async () => {
+      fireEvent.click(confirmRemoveBtn);
+    });
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        '/api/signups',
+        expect.objectContaining({
+          method: 'DELETE',
+          body: JSON.stringify({ id: 1 }),
+        })
+      );
+    });
+
+    // Removing unavailable entry also uses AlertDialog
+    const removeAliceBtn = await screen.findByRole('button', { name: 'Remove Alice from unavailable list' });
+    await act(async () => {
+      fireEvent.click(removeAliceBtn);
+    });
+
+    expect(confirmMock).not.toHaveBeenCalled();
+    expect(await screen.findByRole('heading', { name: 'Remove Unavailable Player' })).toBeInTheDocument();
+  });
+
+  it('renders matte charcoal digital flip-clock countdown when signups are closed', async () => {
+    // Move clock past Sunday 4:00 PM EST (21:00 UTC) so signups are closed
+    jest.setSystemTime(new Date('2026-01-12T15:00:00.000Z').getTime());
+
+    await act(async () => {
+      render(<SignupsPage />);
+    });
+
+    expect(await screen.findByText("Next Week's Signups Open In")).toBeInTheDocument();
+    expect(screen.getByText('Days')).toBeInTheDocument();
+    expect(screen.getByText('Hours')).toBeInTheDocument();
+    expect(screen.getByText('Minutes')).toBeInTheDocument();
+    expect(screen.getByText('Seconds')).toBeInTheDocument();
   });
 });
 

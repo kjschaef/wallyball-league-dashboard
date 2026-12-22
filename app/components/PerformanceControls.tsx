@@ -10,7 +10,7 @@ interface Props {
   metric: 'winPercentage' | 'elo';
   compare: number[];
   showAllPlayers?: boolean;
-  onChange: (opts: Partial<{ season: string; metric: any; compare: number[]; showAllPlayers: boolean; action?: string }>) => void;
+  onChange: (opts: Partial<{ season: string; metric: 'winPercentage' | 'elo'; compare: number[]; showAllPlayers: boolean; action?: string }>) => void;
 }
 
 export function PerformanceControls({ season, metric, compare, showAllPlayers = false, onChange }: Props) {
@@ -28,9 +28,8 @@ export function PerformanceControls({ season, metric, compare, showAllPlayers = 
         const data = await res.json();
         if (mounted) {
           setSeasons(data || []);
-          const active = (data || []).find((s: any) => s.is_active);
+          const active = (data || []).find((s: Season) => s.is_active);
           setActiveSeasonId(active ? active.id : null);
-          // if the selected season corresponds to the active season, normalize to 'current'
           if (active && String(active.id) === String(selectedSeason)) {
             setSelectedSeason('current');
             onChange({ season: 'current' });
@@ -40,7 +39,6 @@ export function PerformanceControls({ season, metric, compare, showAllPlayers = 
         // ignore
       }
     })();
-    // fetch players for compare selector
     (async () => {
       try {
         const res = await fetch('/api/players');
@@ -51,123 +49,181 @@ export function PerformanceControls({ season, metric, compare, showAllPlayers = 
         // ignore
       }
     })();
-    return () => { mounted = false };
+    return () => { mounted = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     setSelectedSeason(season);
   }, [season]);
 
-  // If the provided season prop equals the active season id, convert to 'current'
   useEffect(() => {
     if (season && activeSeasonId && String(season) === String(activeSeasonId)) {
       setSelectedSeason('current');
       onChange({ season: 'current' });
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [season, activeSeasonId]);
 
   return (
-    <div className="controls bg-white shadow-sm rounded-md p-4">
-      <div className="primary flex flex-wrap items-end gap-4">
-        <div className="flex flex-col">
-          <label id="season-label" className="text-xs text-gray-500 mb-1">Season</label>
-          <select
-            aria-label="Season"
-            className="w-56 bg-gray-50 border border-gray-200 px-3 py-2 rounded-md text-sm h-10"
-            value={selectedSeason || 'current'}
-            onChange={e => { setSelectedSeason(e.target.value); onChange({ season: e.target.value }); }}
-          >
-            <option value="current">Current</option>
-            {seasons.filter(s => !s.is_active).map(s => (
-              <option key={s.id} value={String(s.id)}>{s.name}</option>
-            ))}
-            <option value="lifetime">Lifetime</option>
-          </select>
-        </div>
-
-        <div className="flex flex-col">
-          <label id="metric-label" className="text-xs text-gray-500 mb-1">Metric</label>
-          <div className="inline-flex rounded-md shadow-sm bg-gray-100">
-            <button
-              aria-pressed={metric === 'winPercentage'}
-              onClick={() => onChange({ metric: 'winPercentage' })}
-              className={`px-3 py-2 text-sm border-r focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:z-10 rounded-l-md transition-colors ${metric === 'winPercentage' ? 'bg-gray-900 text-white border-gray-900' : 'bg-transparent text-gray-700 border-transparent hover:bg-gray-200'}`}
-            >
-              Win %
-            </button>
-            <button
-              aria-pressed={metric === 'elo'}
-              onClick={() => onChange({ metric: 'elo' })}
-              className={`px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:z-10 rounded-r-md transition-colors ${metric === 'elo' ? 'bg-gray-900 text-white border-gray-900' : 'bg-transparent text-gray-700 border-transparent hover:bg-gray-200'}`}
-            >
-              Power Ranking
-            </button>
-          </div>
-        </div>
-
-        {/* Penalties and smoothing controls removed */}
-
-        <div className="flex flex-col" style={{ minWidth: 220 }}>
-          <label id="compare-label" className="text-xs text-gray-500 mb-1">Compare</label>
-          <div>
-            <Select
-              isMulti
-              options={players.map(p => ({ value: p.id, label: p.name }))}
-              classNamePrefix="react-select"
-              placeholder="Search players..."
-              onChange={(vals: any) => onChange({ compare: (vals || []).map((v: any) => v.value) })}
-              value={players.filter(p => compare.includes(p.id)).map(p => ({ value: p.id, label: p.name }))}
-              // Render the menu into a portal so it isn't clipped by parent containers,
-              // and ensure it appears above other UI like charts with a high z-index.
-              menuPortalTarget={typeof document !== 'undefined' ? document.body : null}
-              menuPosition="fixed"
-              styles={{
-                // Ensure the visible menu has a very high z-index so it sits above charts
-                menu: (provided) => ({ ...provided, maxHeight: 240, zIndex: 9999 }),
-                // Also ensure the portal wrapper has a high z-index
-                menuPortal: (base) => ({ ...base, zIndex: 9999 }),
-                // Fix container width and prevent selected values from overflowing
-                container: (p) => ({ ...p, width: 260 }),
-                control: (base) => ({ ...base, overflow: 'hidden' }),
-                valueContainer: (base) => ({ ...base, overflow: 'hidden', maxWidth: 200 }),
-                multiValue: (base) => ({ ...base, maxWidth: '100%', overflow: 'hidden' }),
-                multiValueLabel: (base) => ({ ...base, maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
-                multiValueRemove: (base) => ({ ...base, flex: '0 0 auto' }),
-                singleValue: (base) => ({ ...base, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })
+    <div className="controls pb-4 border-b border-[#E5DEC9]">
+      <div className="primary flex flex-wrap items-end gap-y-3 gap-x-2 sm:gap-3">
+        <div className="flex items-end gap-2 sm:gap-3 w-full sm:w-auto sm:contents">
+          <div className="flex flex-col flex-1 min-w-0 sm:flex-none">
+            <label htmlFor="season-select" id="season-label" className="text-xs font-bold uppercase tracking-wider text-[#525866] mb-1">
+              Season
+            </label>
+            <select
+              id="season-select"
+              aria-label="Season"
+              className="w-full sm:w-40 bg-[#FAF7F2] border-[1.5px] border-[#191D23] px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-bold text-[#191D23] h-9 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+              value={selectedSeason || 'current'}
+              onChange={(e) => {
+                setSelectedSeason(e.target.value);
+                onChange({ season: e.target.value });
               }}
-              closeMenuOnSelect={false}
-            />
+            >
+              <option value="current">Current</option>
+              {seasons.filter((s) => !s.is_active).map((s) => (
+                <option key={s.id} value={String(s.id)}>{s.name}</option>
+              ))}
+              <option value="lifetime">Lifetime</option>
+            </select>
+          </div>
+
+          <div className="flex flex-col shrink-0">
+            <span id="metric-label" className="text-xs font-bold uppercase tracking-wider text-[#525866] mb-1">
+              Metric
+            </span>
+            <div className="inline-flex rounded-md border-[1.5px] border-[#191D23] bg-[#F1ECE1] p-0.5 h-9">
+              <button
+                type="button"
+                aria-pressed={metric === 'winPercentage'}
+                onClick={() => onChange({ metric: 'winPercentage' })}
+                className={`px-2.5 sm:px-3 text-xs font-bold whitespace-nowrap rounded-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+                  metric === 'winPercentage'
+                    ? 'bg-[#191D23] text-white'
+                    : 'bg-transparent text-[#525866] hover:text-[#191D23]'
+                }`}
+              >
+                Win %
+              </button>
+              <button
+                type="button"
+                aria-pressed={metric === 'elo'}
+                onClick={() => onChange({ metric: 'elo' })}
+                className={`px-2.5 sm:px-3 text-xs font-bold whitespace-nowrap rounded-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+                  metric === 'elo'
+                    ? 'bg-[#191D23] text-white'
+                    : 'bg-transparent text-[#525866] hover:text-[#191D23]'
+                }`}
+              >
+                Power Ranking
+              </button>
+            </div>
           </div>
         </div>
 
-        <div className="flex flex-col ml-6">
-          <div className="flex items-center h-10 pb-1">
-            <button
-              role="switch"
+        <div className="flex items-end gap-2 sm:gap-3 w-full sm:w-auto sm:contents">
+          <div className="flex flex-col flex-1 min-w-0 sm:flex-none sm:w-[195px]">
+            <span id="compare-label" className="text-xs font-bold uppercase tracking-wider text-[#525866] mb-1">
+              Compare
+            </span>
+            <div>
+              <Select
+                isMulti
+                aria-labelledby="compare-label"
+                options={players.map((p) => ({ value: p.id, label: p.name }))}
+                classNamePrefix="react-select"
+                placeholder="Filter players..."
+                onChange={(vals: readonly { value: number; label: string }[] | null) =>
+                  onChange({ compare: (vals || []).map((v) => v.value) })
+                }
+                value={players.filter((p) => compare.includes(p.id)).map((p) => ({ value: p.id, label: p.name }))}
+                menuPortalTarget={typeof document !== 'undefined' ? document.body : null}
+                menuPosition="fixed"
+                styles={{
+                  menu: (provided) => ({
+                    ...provided,
+                    maxHeight: 240,
+                    zIndex: 9999,
+                    border: '1.5px solid #191D23',
+                    boxShadow: '3px 3px 0 #191D23',
+                    borderRadius: 8,
+                  }),
+                  menuPortal: (base) => ({ ...base, zIndex: 9999 }),
+                  container: (p) => ({ ...p, width: '100%' }),
+                  control: (base, state) => ({
+                    ...base,
+                    minHeight: 36,
+                    height: 36,
+                    overflow: 'hidden',
+                    backgroundColor: '#FAF7F2',
+                    borderColor: state.isFocused ? '#1D4ED8' : '#191D23',
+                    borderWidth: 1.5,
+                    borderRadius: 6,
+                    boxShadow: 'none',
+                    fontSize: 12,
+                    fontWeight: 600,
+                  }),
+                  valueContainer: (base) => ({ ...base, overflow: 'hidden', padding: '0 8px' }),
+                  multiValue: (base) => ({
+                    ...base,
+                    backgroundColor: '#191D23',
+                    color: '#FAF7F2',
+                    borderRadius: 4,
+                    maxWidth: '100%',
+                    overflow: 'hidden',
+                  }),
+                  multiValueLabel: (base) => ({
+                    ...base,
+                    color: '#FAF7F2',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    maxWidth: 110,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }),
+                  multiValueRemove: (base) => ({
+                    ...base,
+                    color: '#F59E0B',
+                    ':hover': { backgroundColor: '#1D4ED8', color: '#FFFFFF' },
+                  }),
+                }}
+                closeMenuOnSelect={false}
+              />
+            </div>
+          </div>
 
+          <div className="flex items-center h-9 gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              role="switch"
               aria-checked={showAllPlayers}
               onClick={() => onChange({ showAllPlayers: !showAllPlayers })}
-              className={`${showAllPlayers ? 'bg-blue-600' : 'bg-gray-200'}
-                relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-2`}
+              className={`${showAllPlayers ? 'bg-[#1D4ED8]' : 'bg-[#E5DFD3]'}
+                relative inline-flex h-5 w-10 flex-shrink-0 cursor-pointer rounded-full border-[1.5px] border-[#191D23] transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] focus:ring-offset-1`}
             >
               <span className="sr-only">Show all players</span>
               <span
                 aria-hidden="true"
-                className={`${showAllPlayers ? 'translate-x-5' : 'translate-x-0'}
-                  pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out`}
+                className={`${showAllPlayers ? 'translate-x-5' : 'translate-x-0.5'}
+                  pointer-events-none inline-block h-3.5 w-3.5 mt-[1px] transform rounded-full bg-white border border-[#191D23] transition duration-200 ease-in-out`}
               />
             </button>
-            <span className="ml-2 text-sm text-gray-700">Show All Players</span>
+            <span className="text-xs font-bold text-[#191D23] whitespace-nowrap">Show All</span>
           </div>
-        </div>
 
-        <div className="ml-auto flex items-center">
-          <button
-            className="text-sm text-gray-600 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 rounded px-2 py-1"
-            onClick={() => onChange({ action: 'reset' })}
-          >
-            Reset
-          </button>
+          <div className="sm:ml-auto flex items-center h-9 shrink-0">
+            <button
+              type="button"
+              className="text-xs font-bold text-[#525866] hover:text-[#1D4ED8] underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] rounded px-1.5 py-1"
+              onClick={() => onChange({ action: 'reset' })}
+            >
+              Reset
+            </button>
+          </div>
         </div>
       </div>
     </div>

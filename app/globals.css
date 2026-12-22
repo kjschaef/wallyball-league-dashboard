@@ -1,52 +1,51 @@
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    --background: 38 44% 96%;
+    --foreground: 216 17% 12%;
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    --card-foreground: 216 17% 12%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 222.2 47.4% 11.2%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96%;
-    --secondary-foreground: 222.2 84% 4.9%;
-    --muted: 210 40% 96%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96%;
-    --accent-foreground: 222.2 84% 4.9%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 222.2 84% 4.9%;
-    --radius: 0.5rem;
+    --popover-foreground: 216 17% 12%;
+    --primary: 224 76% 48%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 41 33% 91%;
+    --secondary-foreground: 216 17% 12%;
+    --muted: 41 33% 91%;
+    --muted-foreground: 220 11% 36%;
+    --accent: 41 33% 91%;
+    --accent-foreground: 216 17% 12%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 216 17% 12%;
+    --input: 216 17% 12%;
+    --ring: 224 76% 48%;
+    --radius: 0.625rem;
   }
 
   .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 210 40% 98%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 212.7 26.8% 83.9%;
+    --background: 216 17% 12%;
+    --foreground: 38 44% 96%;
+    --card: 216 17% 15%;
+    --card-foreground: 38 44% 96%;
+    --popover: 216 17% 15%;
+    --popover-foreground: 38 44% 96%;
+    --primary: 38 92% 50%;
+    --primary-foreground: 216 17% 12%;
+    --secondary: 216 15% 22%;
+    --secondary-foreground: 38 44% 96%;
+    --muted: 216 15% 22%;
+    --muted-foreground: 215 16% 68%;
+    --accent: 216 15% 22%;
+    --accent-foreground: 38 44% 96%;
+    --destructive: 0 62.8% 40%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 216 15% 28%;
+    --input: 216 15% 28%;
+    --ring: 38 92% 50%;
   }
 }
 
@@ -55,6 +54,29 @@
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-[#FAF7F2] text-[#191D23] font-sans antialiased;
+  }
+  input[type="date"] {
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+  input[type="date"]::-webkit-date-and-time-value {
+    text-align: left;
+  }
+}
+
+@layer components {
+  .varsity-card {
+    @apply bg-white border-[1.5px] border-[#191D23] rounded-[10px] shadow-[3px_3px_0_#191D23];
+  }
+  .varsity-card-sm {
+    @apply bg-white border-[1.5px] border-[#191D23] rounded-[10px] shadow-[2px_2px_0_#191D23];
+  }
+  .varsity-btn {
+    @apply border-[1.5px] border-[#191D23] shadow-[2px_2px_0_#191D23] transition-all active:translate-x-[1px] active:translate-y-[1px] active:shadow-[1px_1px_0_#191D23];
+  }
+  .scoreboard-panel {
+    @apply bg-[#191D23] text-[#FAF7F2] border-[1.5px] border-[#191D23] rounded-[10px];
   }
 }

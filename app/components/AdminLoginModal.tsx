@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { X } from 'lucide-react';
+import { X, Lock } from 'lucide-react';
 
 interface AdminLoginModalProps {
   isOpen: boolean;
@@ -45,21 +45,26 @@ export function AdminLoginModal({ isOpen, onClose, onSuccess }: AdminLoginModalP
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-[60] p-4">
-      <div className="bg-white rounded-lg p-6 w-full max-w-md relative">
-        <button 
-          onClick={onClose}
-          className="absolute top-4 right-4 text-gray-500 hover:text-gray-700"
-          aria-label="Close modal"
-        >
-          <X className="w-5 h-5" />
-        </button>
-        
-        <h2 className="text-xl font-bold mb-4">Admin Authentication Required</h2>
-        
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <label htmlFor="password" className="block text-sm font-medium text-gray-700">
+    <div className="fixed inset-0 bg-[#191D23]/65 backdrop-blur-[1px] flex justify-center items-center z-[60] p-4">
+      <div className="bg-white border-2 border-[#191D23] shadow-[4px_4px_0_#191D23] rounded-[12px] overflow-hidden w-full max-w-md relative">
+        <div className="bg-[#191D23] text-white px-5 py-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Lock className="w-4 h-4 text-[#F59E0B]" />
+            <h2 className="font-display text-lg font-extrabold">Admin Authentication Required</h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1 rounded text-slate-300 hover:text-white hover:bg-white/10"
+            aria-label="Close modal"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+          <div className="space-y-1.5">
+            <label htmlFor="password" className="block text-xs font-bold uppercase tracking-wider text-[#525866]">
               Admin Password
             </label>
             <input
@@ -68,26 +73,30 @@ export function AdminLoginModal({ isOpen, onClose, onSuccess }: AdminLoginModalP
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
-              className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border-[1.5px] border-[#191D23] rounded-md bg-[#FAF7F2] text-sm text-[#191D23] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
               placeholder="Enter admin password"
             />
           </div>
-          
-          {error && <p className="text-red-500 text-sm">{error}</p>}
-          
-          <div className="flex justify-end gap-2 pt-2">
+
+          {error && (
+            <p className="text-red-800 bg-red-50 border border-red-300 rounded px-3 py-2 text-xs font-semibold">
+              {error}
+            </p>
+          )}
+
+          <div className="flex justify-end gap-2 pt-1">
             <button
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="px-4 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 transition-colors"
+              className="px-4 py-2 border-[1.5px] border-[#191D23] bg-white text-[#191D23] text-xs font-bold rounded-md hover:bg-[#F1ECE1] transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors disabled:opacity-50"
+              className="varsity-btn px-4 py-2 bg-[#1D4ED8] text-white text-xs font-bold rounded-md hover:bg-[#1E40AF] disabled:opacity-50"
             >
               {isSubmitting ? 'Verifying...' : 'Submit'}
             </button>
