@@ -21,6 +21,8 @@ import {
   getSignupCycleState,
   getNoResponsePlayers,
   formatSignupExport,
+  formatGameTimeRange,
+  getGameTimeForDate,
   type SignupSettings,
 } from '../lib/signups';
 
@@ -366,6 +368,7 @@ export default function SignupsPage() {
       signups: exportSignups,
       unavailablePlayers,
       players,
+      dayGameTimes: settings?.dayGameTimes,
     });
 
     try {
@@ -563,6 +566,7 @@ export default function SignupsPage() {
                 const waitlisted = daySignups.filter((s) => s.status === 'waitlisted');
                 const isFull = registered.length >= 6;
                 const dateObj = new Date(dateStr + 'T12:00:00');
+                const gameTime = formatGameTimeRange(getGameTimeForDate(dateStr, settings?.dayGameTimes));
 
                 const myReg = selectedIdNum !== null
                   ? registered.find((s) => s.player_id === selectedIdNum)
@@ -583,9 +587,18 @@ export default function SignupsPage() {
                           <h2 className="font-display text-lg font-extrabold text-[#191D23] leading-tight">
                             {format(dateObj, 'EEEE, MMMM do')}
                           </h2>
-                          <p className="font-mono text-xs font-semibold text-[#525866] mt-0.5">
-                            {registered.length}/6 spots filled
-                          </p>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span
+                              data-testid={`upcoming-game-time-${dateStr}`}
+                              className="inline-flex items-center gap-1 font-mono text-xs font-bold text-[#191D23] bg-[#F1ECE1] px-2 py-0.5 rounded border border-[#191D23]/30"
+                            >
+                              <Clock className="w-3 h-3 text-[#1D4ED8]" aria-hidden="true" />
+                              {gameTime}
+                            </span>
+                            <span className="font-mono text-xs font-semibold text-[#525866]">
+                              {registered.length}/6 spots filled
+                            </span>
+                          </div>
                         </div>
                         <span
                           className={`font-mono text-[11px] font-extrabold px-2 py-0.5 rounded border border-[#191D23] uppercase shrink-0 ${
@@ -839,14 +852,22 @@ export default function SignupsPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {currentWeekCards.map(({ dateStr, daySignups }) => {
                 const dateObj = new Date(dateStr + 'T12:00:00');
+                const gameTime = formatGameTimeRange(getGameTimeForDate(dateStr, settings?.dayGameTimes));
                 return (
                   <div
                     key={dateStr}
                     className="bg-[#F1ECE1] rounded-[10px] border-[1.5px] border-[#191D23]/50 p-4"
                   >
-                    <h3 className="font-display font-bold text-[#191D23] mb-2.5">
+                    <h3 className="font-display font-bold text-[#191D23]">
                       {format(dateObj, 'EEEE, MMM do')}
                     </h3>
+                    <p
+                      data-testid={`current-week-game-time-${dateStr}`}
+                      className="mt-0.5 mb-2.5 inline-flex items-center gap-1 font-mono text-[11px] font-bold text-[#525866]"
+                    >
+                      <Clock className="w-3 h-3 text-[#1D4ED8]" aria-hidden="true" />
+                      {gameTime}
+                    </p>
                     <ul className="space-y-1">
                       {daySignups.map((s, idx) => (
                         <li key={s.id} className="text-xs font-semibold text-[#191D23] flex items-center">
