@@ -310,7 +310,11 @@ export function RecordMatchModal({
 
         {mode === "whiteboard" ? (
           <div className="p-5 sm:p-6">
-            <WhiteboardUploadPanel knownPlayers={players} onLogged={onWhiteboardLogged} />
+            <WhiteboardUploadPanel
+              knownPlayers={players}
+              onLogged={onWhiteboardLogged}
+              onSwitchToManual={() => setMode("manual")}
+            />
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-6">

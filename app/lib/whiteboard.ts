@@ -29,6 +29,8 @@ export interface WhiteboardMatchRaw {
   games: WhiteboardGameScore[];
   /** False when the board shows the team pairing but no scores yet. */
   played: boolean;
+  /** Optional notes from the vision model describing unreadable or uncertain text. */
+  uncertainties?: string[];
 }
 
 export type RosterMatchConfidence = 'exact' | 'fuzzy' | 'ambiguous' | 'unknown';
@@ -56,6 +58,8 @@ export interface WhiteboardMatch {
   /** True when anything about this match needs a human eye before logging. */
   needsReview: boolean;
   reviewReasons: string[];
+  /** Optional sanitized uncertainty notes from the vision model. */
+  visionNotes?: string[];
 }
 
 export interface NormalizedWhiteboardResult {
@@ -210,6 +214,16 @@ export function normalizeWhiteboardMatches(
       }
     }
 
+    const visionNotes = Array.isArray(raw.uncertainties)
+      ? raw.uncertainties
+          .filter((note): note is string => typeof note === 'string')
+          .map((note) => note.trim())
+          .filter(Boolean)
+      : [];
+    if (visionNotes.length > 0) {
+      reasons.push(...visionNotes);
+    }
+
     return {
       matchNumber: raw.matchNumber,
       teamOne,
@@ -218,6 +232,7 @@ export function normalizeWhiteboardMatches(
       played: raw.played,
       needsReview: reasons.length > 0,
       reviewReasons: reasons,
+      ...(visionNotes.length > 0 ? { visionNotes } : {}),
     };
   });
 

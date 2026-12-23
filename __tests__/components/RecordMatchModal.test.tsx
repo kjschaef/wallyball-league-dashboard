@@ -141,14 +141,21 @@ describe('RecordMatchModal', () => {
     fireEvent.change(fileInput, { target: { files: [photoFile] } });
 
     await waitFor(() => {
-      expect(
-        screen.getByText(/Whiteboard matches — please check before logging/i)
-      ).toBeInTheDocument();
+      expect(screen.getByRole('tablist', { name: 'Whiteboard matches' })).toBeInTheDocument();
     });
 
-    expect(screen.getByText('Match 1')).toBeInTheDocument();
-    expect(screen.getByText('Match 2')).toBeInTheDocument();
-    expect(screen.getByText('Match 3')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Match 1/i })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: /Match 2/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Match 3/i })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Nate King' })[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Team 1 score for Game 1')).toHaveValue(5);
+    expect(screen.getByTestId('match-warning-box')).toHaveTextContent('"Hod" was read as "Hodnett"');
+
+    // Tapping uploaded whiteboard preview opens enlarged lightbox
+    fireEvent.click(screen.getByRole('button', { name: 'Enlarge uploaded whiteboard' }));
+    expect(screen.getByRole('dialog', { name: 'Enlarged whiteboard preview' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close enlarged preview' }));
+    expect(screen.queryByRole('dialog', { name: 'Enlarged whiteboard preview' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Confirm & log 3 matches for 2026-10-23/i }));
 

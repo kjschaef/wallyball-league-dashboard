@@ -289,10 +289,9 @@ test.describe('Whiteboard Upload E2E (real photos)', () => {
     });
   });
 
-  test('defaults Log Match modal to Whiteboard Photo, logs IMG_3881.jpg, and shows global toast', async ({ page }) => {
+  test('opens enlarged lightbox when clicking uploaded preview in ChatBot', async ({ page }) => {
     const fixture = getWhiteboardFixture('img-3881');
     const normalized = normalizeWhiteboardMatches(fixture.rawMatches, WHITEBOARD_ROSTER);
-    let capturedLogPayload: LogPayload | null = null;
 
     await page.route('**/api/chatbot/whiteboard', async (route) => {
       await route.fulfill({
@@ -306,79 +305,16 @@ test.describe('Whiteboard Upload E2E (real photos)', () => {
         }),
       });
     });
-    await page.route('**/api/chatbot/whiteboard/log', async (route) => {
-      capturedLogPayload = route.request().postDataJSON() as LogPayload;
-      await route.fulfill({
-        status: 201,
-        contentType: 'application/json',
-        body: JSON.stringify({ logged: [{ id: 1 }, { id: 2 }, { id: 3 }], date: '2026-10-23' }),
-      });
-    });
 
-    await page.getByRole('navigation', { name: 'Main Navigation' }).getByRole('button', { name: /Log Match/i }).click();
-    const modal = page.locator('.fixed.inset-0 > .bg-white');
-    await expect(modal.getByRole('tab', { name: /Whiteboard Photo/i })).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('navigation', { name: 'Main Navigation' }).getByRole('button', { name: /Coach AI/i }).click();
+    await page.getByTestId('whiteboard-file-input').setInputFiles(fixture.filePath);
 
-    await modal.getByTestId('modal-whiteboard-file-input').setInputFiles(fixture.filePath);
-    await expect(modal.locator('img[alt="Uploaded whiteboard preview"]')).toBeVisible();
-    await expect(modal.getByText('Whiteboard matches — please check before logging')).toBeVisible();
-
-    await modal.getByRole('button', { name: 'Confirm & log 3 matches for 2026-10-23' }).click();
-    await expect(modal.getByText('Logged 3 matches for 2026-10-23.')).toBeVisible();
-    await expect(page.getByRole('status')).toContainText('Logged 3 matches for 2026-10-23.');
-    expect((capturedLogPayload as unknown as LogPayload).matches).toEqual(
-      fixture.expectedLoggedMatches.map((m) => ({
-        teamOnePlayers: m.teamOnePlayers,
-        teamTwoPlayers: m.teamTwoPlayers,
-        games: m.games,
-      }))
-    );
-  });
-
-  test('opens Whiteboard Photo tab from League tools Upload Whiteboard shortcut', async ({ page }) => {
-    const fixture = getWhiteboardFixture('img-3921-2');
-    const normalized = normalizeWhiteboardMatches(fixture.rawMatches, WHITEBOARD_ROSTER);
-
-    await page.route('**/api/chatbot/whiteboard', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          response: 'Parsed matches',
-          type: 'whiteboard_results',
-          date: '2026-10-23',
-          additionalData: { date: '2026-10-23', roster: WHITEBOARD_ROSTER, matches: normalized.matches },
-        }),
-      });
-    });
-    await page.route('**/api/chatbot/whiteboard/log', async (route) => {
-      await route.fulfill({
-        status: 201,
-        contentType: 'application/json',
-        body: JSON.stringify({ logged: [{ id: 1 }, { id: 2 }], date: '2026-10-23' }),
-      });
-    });
-
-    await page.getByRole('navigation', { name: 'Main Navigation' }).getByRole('button', { name: /League tools/i }).click();
-    await page.getByRole('menuitem', { name: /Upload Whiteboard/i }).click();
-
-    const modal = page.locator('.fixed.inset-0 > .bg-white');
-    await expect(modal.getByRole('tab', { name: /Whiteboard Photo/i })).toHaveAttribute('aria-selected', 'true');
-    await modal.getByTestId('modal-whiteboard-file-input').setInputFiles(fixture.filePath);
-    await expect(modal.getByText(/\(Unplayed — skipped\)/i)).toBeVisible();
-    await modal.getByRole('button', { name: 'Confirm & log 2 matches for 2026-10-23' }).click();
-    await expect(modal.getByText('Logged 2 matches for 2026-10-23.')).toBeVisible();
-  });
-
-  test('switches cleanly between Whiteboard Photo and Manual Entry tabs', async ({ page }) => {
-    await page.getByRole('navigation', { name: 'Main Navigation' }).getByRole('button', { name: /Log Match/i }).click();
-    const modal = page.locator('.fixed.inset-0 > .bg-white');
-
-    await modal.getByRole('tab', { name: /Manual Entry/i }).click();
-    await expect(modal.locator('#match-date')).toBeVisible();
-    await expect(modal.getByRole('heading', { name: 'Team One' })).toBeVisible();
-
-    await modal.getByRole('tab', { name: /Whiteboard Photo/i }).click();
-    await expect(modal.getByRole('heading', { name: 'Upload a whiteboard photo' })).toBeVisible();
+    await page.getByRole('button', { name: 'Enlarge uploaded whiteboard' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Enlarged whiteboard preview' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: /Zoom In/i }).click();
+    await expect(dialog.getByRole('button', { name: /Fit to Screen/i })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
   });
 });

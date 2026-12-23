@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { isPlayerActive } from "../../lib/playerFiltering";
 
@@ -61,6 +61,13 @@ export function PlayerGrid({
 
   const activePlayers = players.filter(isCandidateActive);
   const inactivePlayers = players.filter((p) => !isCandidateActive(p));
+  const hasSelectedInactive = inactivePlayers.some((p) => selectedPlayers.includes(p.id));
+
+  useEffect(() => {
+    if (hasSelectedInactive) {
+      setIsInactiveOpen(true);
+    }
+  }, [hasSelectedInactive]);
 
   const renderPlayerButton = (player: Player) => {
     const isSelected = selectedPlayers.includes(player.id);
