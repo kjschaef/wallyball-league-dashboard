@@ -6,6 +6,11 @@ import {
   validateLogPayload,
   type WhiteboardMatchRaw,
 } from '../whiteboard';
+import {
+  WHITEBOARD_FIXTURES,
+  WHITEBOARD_ROSTER,
+  getWhiteboardFixture,
+} from '../../../tests/fixtures/whiteboard/fixtures';
 
 describe('app/lib/whiteboard', () => {
   const roster = ['Nate', 'Ben', 'Keith', 'Hal', 'Mark', 'Vamsi', 'Seth', 'Zach', 'Paul', 'Parker'];
@@ -53,9 +58,100 @@ describe('app/lib/whiteboard', () => {
         candidates: [],
       });
     });
+
+    it('handles real whiteboard roster variations (Hod, Raily, Ambree, missing Austin)', () => {
+      expect(matchRosterName('Hod', WHITEBOARD_ROSTER)).toEqual({
+        raw: 'Hod',
+        matched: 'Hodnett',
+        confidence: 'fuzzy',
+        candidates: [],
+      });
+      expect(matchRosterName('Raily', WHITEBOARD_ROSTER)).toEqual({
+        raw: 'Raily',
+        matched: 'Reily',
+        confidence: 'fuzzy',
+        candidates: [],
+      });
+      expect(matchRosterName('Ambree', WHITEBOARD_ROSTER)).toEqual({
+        raw: 'Ambree',
+        matched: 'Ambree',
+        confidence: 'exact',
+        candidates: [],
+      });
+
+      const rosterWithoutAustin = WHITEBOARD_ROSTER.filter((n) => n !== 'Austin');
+      expect(matchRosterName('Austin', rosterWithoutAustin)).toEqual({
+        raw: 'Austin',
+        matched: null,
+        confidence: 'unknown',
+        candidates: [],
+      });
+    });
+
+    it('strips leading board markers and trailing separators while preserving trailing periods', () => {
+      expect(matchRosterName('• Hod', WHITEBOARD_ROSTER)).toEqual({
+        raw: '• Hod',
+        matched: 'Hodnett',
+        confidence: 'fuzzy',
+        candidates: [],
+      });
+      expect(matchRosterName('• Nate', WHITEBOARD_ROSTER)).toEqual({
+        raw: '• Nate',
+        matched: 'Nate King',
+        confidence: 'exact',
+        candidates: [],
+      });
+      expect(matchRosterName('· Keith,', WHITEBOARD_ROSTER)).toEqual({
+        raw: '· Keith,',
+        matched: 'Keith Schaefer',
+        confidence: 'exact',
+        candidates: [],
+      });
+      expect(matchRosterName('Jarod D.', ['Jarod D.', 'Ben H.'])).toEqual({
+        raw: 'Jarod D.',
+        matched: 'Jarod D.',
+        confidence: 'exact',
+        candidates: [],
+      });
+      expect(matchRosterName('Ben H.', ['Jarod D.', 'Ben H.'])).toEqual({
+        raw: 'Ben H.',
+        matched: 'Ben H.',
+        confidence: 'exact',
+        candidates: [],
+      });
+      expect(matchRosterName('• •', WHITEBOARD_ROSTER)).toEqual({
+        raw: '• •',
+        matched: null,
+        confidence: 'unknown',
+        candidates: [],
+      });
+    });
   });
 
   describe('normalizeWhiteboardMatches', () => {
+    it('resolves IMG_3881.jpg players cleanly when leading bullet markers are preserved', () => {
+      const fixture = getWhiteboardFixture('img-3881');
+      const rawWithBullets = fixture.rawMatches.map((m, idx) => {
+        if (idx === 0 || idx === 1) {
+          return {
+            ...m,
+            teamTwo: { players: ['• Hod', ...m.teamTwo.players.slice(1)] },
+          };
+        }
+        return {
+          ...m,
+          teamOne: { players: ['• Nate', ...m.teamOne.players.slice(1)] },
+        };
+      });
+
+      const result = normalizeWhiteboardMatches(rawWithBullets, WHITEBOARD_ROSTER);
+      result.matches.forEach((match, idx) => {
+        const expected = fixture.expectedLoggedMatches[idx];
+        expect(match.teamOne.players.map((p) => p.matched)).toEqual(expected.teamOnePlayers);
+        expect(match.teamTwo.players.map((p) => p.matched)).toEqual(expected.teamTwoPlayers);
+      });
+    });
+
     it('normalizes played and unplayed matches and flags issues for review', () => {
       const raw: WhiteboardMatchRaw[] = [
         {
@@ -85,6 +181,95 @@ describe('app/lib/whiteboard', () => {
       expect(result.matches[1].needsReview).toBe(true);
       expect(result.matches[1].reviewReasons).toContain(
         'No scores on the board yet — this matchup has not been played'
+      );
+    });
+  });
+
+  describe('real whiteboard fixture normalization & validation', () => {
+    test.each(WHITEBOARD_FIXTURES)(
+      '$filename normalizes players, scores, fuzzy flags, and validates log payload',
+      (fixture) => {
+        const result = normalizeWhiteboardMatches(fixture.rawMatches, WHITEBOARD_ROSTER);
+        expect(result.roster).toEqual(WHITEBOARD_ROSTER);
+        expect(result.matches).toHaveLength(fixture.rawMatches.length);
+
+        const played = result.matches.filter((m) => m.played);
+        const unplayed = result.matches.filter((m) => !m.played);
+        expect(played).toHaveLength(fixture.expectedPlayedCount);
+        expect(unplayed).toHaveLength(fixture.expectedUnplayedCount);
+
+        const totalGames = played.reduce((sum, m) => sum + m.games.length, 0);
+        expect(totalGames).toBe(fixture.expectedTotalGames);
+
+        const fuzzySeen = new Map<string, string>();
+        played.forEach((match, idx) => {
+          const expected = fixture.expectedLoggedMatches[idx];
+          expect(match.teamOne.players.map((p) => p.matched)).toEqual(expected.teamOnePlayers);
+          expect(match.teamTwo.players.map((p) => p.matched)).toEqual(expected.teamTwoPlayers);
+          expect(match.games).toEqual(expected.games);
+          expect(computeGamesWon(match.games)).toEqual({
+            teamOne: expected.teamOneGamesWon,
+            teamTwo: expected.teamTwoGamesWon,
+          });
+
+          for (const player of [...match.teamOne.players, ...match.teamTwo.players]) {
+            if (player.confidence === 'fuzzy' && player.matched) {
+              fuzzySeen.set(player.raw, player.matched);
+            }
+          }
+        });
+
+        expect(Array.from(fuzzySeen.entries()).map(([raw, matched]) => ({ raw, matched }))).toEqual(
+          expect.arrayContaining(fixture.expectedFuzzyPlayers)
+        );
+        expect(fuzzySeen.size).toBe(fixture.expectedFuzzyPlayers.length);
+
+        for (const expectedFuzzy of fixture.expectedFuzzyPlayers) {
+          const flagged = result.matches.some(
+            (m) =>
+              m.needsReview &&
+              m.reviewReasons.some((r) =>
+                r.includes(`"${expectedFuzzy.raw}" read as "${expectedFuzzy.matched}"`)
+              )
+          );
+          expect(flagged).toBe(true);
+        }
+
+        for (const match of unplayed) {
+          expect(match.games).toEqual([]);
+          expect(match.needsReview).toBe(true);
+          expect(match.reviewReasons).toContain(
+            'No scores on the board yet — this matchup has not been played'
+          );
+        }
+
+        const logPayload = {
+          date: '2026-10-23',
+          matches: fixture.expectedLoggedMatches.map((m) => ({
+            teamOnePlayers: m.teamOnePlayers,
+            teamTwoPlayers: m.teamTwoPlayers,
+            games: m.games,
+          })),
+        };
+        expect(validateLogPayload(logPayload)).toEqual([]);
+      }
+    );
+
+    it('rejects unplayed Match 3 from IMG_3921-2.jpg if submitted with empty games', () => {
+      const fixture = getWhiteboardFixture('img-3921-2');
+      const unplayed = fixture.rawMatches[2];
+      const errors = validateLogPayload({
+        date: '2026-10-23',
+        matches: [
+          {
+            teamOnePlayers: unplayed.teamOne.players,
+            teamTwoPlayers: unplayed.teamTwo.players,
+            games: unplayed.games,
+          },
+        ],
+      });
+      expect(errors).toContain(
+        'Match 1: at least one game score is required (unplayed matchups cannot be logged)'
       );
     });
   });

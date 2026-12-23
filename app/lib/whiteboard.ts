@@ -88,7 +88,13 @@ export function levenshtein(a: string, b: string): number {
 }
 
 function normalizeName(name: string): string {
-  return name.trim().toLowerCase().replace(/\s+/g, ' ');
+  return name
+    .trim()
+    .replace(/^[•·●○◦‣▪▫*+\-–—.,/\\|:]+\s*/, '')
+    .replace(/\s*[•·●○◦‣▪▫*+\-–—,/\\|:]+$/, '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
 }
 
 /** First token of a name ("Nate Smith" -> "nate"). */

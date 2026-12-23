@@ -13,6 +13,7 @@ test.describe('Match Recording Flow', () => {
     // 2. Wait for the Record Match modal to appear and players to load
     const modal = page.locator('.fixed.inset-0 > .bg-white');
     await expect(modal.getByRole('heading', { name: 'Record Match' })).toBeVisible();
+    await modal.getByRole('tab', { name: /Manual Entry/i }).click();
 
     // Locate team sections by their heading text
     const teamOneSection = modal.locator('div.space-y-3').filter({ hasText: 'Team One' });
@@ -86,6 +87,7 @@ test.describe('Match Recording Flow', () => {
     // 2. Wait for the Record Match modal to appear and players to load
     const modal = page.locator('.fixed.inset-0 > .bg-white');
     await expect(modal.getByRole('heading', { name: 'Record Match' })).toBeVisible();
+    await modal.getByRole('tab', { name: /Manual Entry/i }).click();
 
     const teamOneSection = modal.locator('div.space-y-3').filter({ hasText: 'Team One' });
     const teamTwoSection = modal.locator('div.space-y-3').filter({ hasText: 'Team Two' });
@@ -172,6 +174,7 @@ test.describe('Match Recording Flow', () => {
     // 2. Wait for modal
     const modal = page.locator('.fixed.inset-0 > .bg-white');
     await expect(modal.getByRole('heading', { name: 'Record Match' })).toBeVisible();
+    await modal.getByRole('tab', { name: /Manual Entry/i }).click();
 
     const teamOneSection = modal.locator('div.space-y-3').filter({ hasText: 'Team One' });
     const teamTwoSection = modal.locator('div.space-y-3').filter({ hasText: 'Team Two' });
@@ -300,6 +303,7 @@ test.describe('Match Recording Flow', () => {
 
     const modal = page.locator('.fixed.inset-0 > .bg-white');
     await expect(modal.getByRole('heading', { name: 'Record Match' })).toBeVisible();
+    await modal.getByRole('tab', { name: /Manual Entry/i }).click();
 
     const dateInput = modal.locator('#match-date');
     await expect(dateInput).toBeVisible();

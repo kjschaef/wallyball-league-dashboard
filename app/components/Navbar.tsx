@@ -16,6 +16,7 @@ import {
   MoreHorizontal,
   Users,
   UserPlus,
+  Camera,
 } from 'lucide-react';
 import { useAdmin } from './AdminProvider';
 import { useAppActions } from './AppActionsProvider';
@@ -157,6 +158,18 @@ export function Navbar() {
                   aria-label="League tools menu"
                   className="absolute right-0 mt-2 w-48 bg-white border-[1.5px] border-[#191D23] shadow-[3px_3px_0_#191D23] rounded-[10px] py-1.5 z-50 overflow-hidden"
                 >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setToolsOpen(false);
+                      openRecordMatch({ initialMode: 'whiteboard' });
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-xs font-semibold text-[#191D23] hover:bg-[#F1ECE1] flex items-center gap-2.5 transition-colors"
+                  >
+                    <Camera className="w-4 h-4 text-[#D97706]" />
+                    <span>Upload Whiteboard</span>
+                  </button>
                   <button
                     type="button"
                     role="menuitem"

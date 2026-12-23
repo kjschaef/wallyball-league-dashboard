@@ -10,7 +10,11 @@ import React, {
   ReactNode,
 } from 'react';
 import { X } from 'lucide-react';
-import { RecordMatchModal, type MatchPayload } from './RecordMatchModal';
+import {
+  RecordMatchModal,
+  type MatchPayload,
+  type RecordMatchMode,
+} from './RecordMatchModal';
 import { PlayerSelectorDialog } from './PlayerSelectorDialog';
 import { ChatBot } from './ChatBot';
 import { PlayerDossierDrawer } from './PlayerDossierDrawer';
@@ -48,6 +52,7 @@ interface SuggestedMatchup {
 interface OpenRecordMatchOpts {
   suggestedTeams?: { teamOne: number[]; teamTwo: number[] };
   prefilledWins?: { teamOneWins: number; teamTwoWins: number };
+  initialMode?: RecordMatchMode;
 }
 
 interface AppActionsContextType {
@@ -197,6 +202,7 @@ export function AppActionsProvider({ children }: { children: ReactNode }) {
   const [isGeneratingTeams, setIsGeneratingTeams] = useState(false);
   const [suggestedTeams, setSuggestedTeams] = useState<{ teamOne: number[]; teamTwo: number[] } | undefined>(undefined);
   const [prefilledWins, setPrefilledWins] = useState<{ teamOneWins: number; teamTwoWins: number } | undefined>(undefined);
+  const [recordMatchMode, setRecordMatchMode] = useState<RecordMatchMode | undefined>(undefined);
   const [refreshKey, setRefreshKey] = useState(0);
   const [matchSubmissionStatus, setMatchSubmissionStatus] = useState<MatchSubmissionStatus | null>(null);
 
@@ -243,12 +249,14 @@ export function AppActionsProvider({ children }: { children: ReactNode }) {
   const resetMatchFlow = useCallback(() => {
     setSuggestedTeams(undefined);
     setPrefilledWins(undefined);
+    setRecordMatchMode(undefined);
   }, []);
 
   const openRecordMatch = useCallback((opts?: OpenRecordMatchOpts) => {
     setMatchSubmissionStatus(null);
     setSuggestedTeams(opts?.suggestedTeams);
     setPrefilledWins(opts?.prefilledWins);
+    setRecordMatchMode(opts?.initialMode);
     setShowRecordMatchModal(true);
   }, []);
 
@@ -256,6 +264,14 @@ export function AppActionsProvider({ children }: { children: ReactNode }) {
     setShowRecordMatchModal(false);
     resetMatchFlow();
   }, [resetMatchFlow]);
+
+  const handleWhiteboardLogged = useCallback(
+    (count: number, date: string) => {
+      setRefreshKey((prev) => prev + 1);
+      showToast(`Logged ${count} match${count !== 1 ? 'es' : ''} for ${date}.`, 'success');
+    },
+    [showToast]
+  );
 
   const openAddPlayer = useCallback(() => {
     setShowAddPlayerModal(true);
@@ -517,6 +533,8 @@ export function AppActionsProvider({ children }: { children: ReactNode }) {
         onSubmit={handleRecordMatchSubmit}
         suggestedTeams={suggestedTeams}
         prefilledWins={prefilledWins}
+        initialMode={recordMatchMode}
+        onWhiteboardLogged={handleWhiteboardLogged}
       />
 
       <AddPlayerModal

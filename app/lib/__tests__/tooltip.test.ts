@@ -1,4 +1,8 @@
-import { formatTooltip } from '../tooltip';
+import {
+  formatTooltip,
+  getReadableTooltipColor,
+  getRelativeLuminance,
+} from '../tooltip';
 
 describe('formatTooltip', () => {
   const mockProps = { payload: { date: '2025-03-01' } };
@@ -51,5 +55,40 @@ describe('formatTooltip', () => {
   it('handles large numbers correctly', () => {
     const res = formatTooltip(1234.567, 'Large', mockProps, 'totalPoints', mockTrends, mockStats, mockDateRange);
     expect(res[0]).toBe(1234.6);
+  });
+});
+
+describe('getReadableTooltipColor', () => {
+  it('maps black, near-black, and dark achromatic colors to off-white #FAF7F2', () => {
+    expect(getReadableTooltipColor('#000000')).toBe('#FAF7F2');
+    expect(getReadableTooltipColor('#191D23')).toBe('#FAF7F2');
+    expect(getReadableTooltipColor('#111827')).toBe('#FAF7F2');
+    expect(getReadableTooltipColor('#222')).toBe('#FAF7F2');
+  });
+
+  it('returns #FAF7F2 for missing or invalid colors', () => {
+    expect(getReadableTooltipColor(undefined)).toBe('#FAF7F2');
+    expect(getReadableTooltipColor('')).toBe('#FAF7F2');
+    expect(getReadableTooltipColor('not-a-color')).toBe('#FAF7F2');
+  });
+
+  it('lightens dark chromatic colors to >= 0.28 relative luminance while preserving hue', () => {
+    for (const darkColor of ['#1D4ED8', '#4338CA', '#15803D', '#7C3AED']) {
+      const lifted = getReadableTooltipColor(darkColor);
+      expect(lifted).not.toBe('#FAF7F2');
+      const lum = getRelativeLuminance(lifted);
+      expect(lum).not.toBeNull();
+      expect(lum!).toBeGreaterThanOrEqual(0.28);
+    }
+
+    const liftedBlue = getReadableTooltipColor('#1D4ED8');
+    const r = parseInt(liftedBlue.slice(1, 3), 16);
+    const b = parseInt(liftedBlue.slice(5, 7), 16);
+    expect(b).toBeGreaterThan(r);
+  });
+
+  it('leaves already-bright colors unchanged', () => {
+    expect(getReadableTooltipColor('#0EA5E9')).toBe('#0EA5E9');
+    expect(getReadableTooltipColor('#f59e0b')).toBe('#F59E0B');
   });
 });

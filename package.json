@@ -10,6 +10,7 @@
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "test:ui-coverage-check": "tsx scripts/check-ui-test-coverage.ts",
+    "test:whiteboard-live": "tsx scripts/eval-whiteboard-vision.ts",
     "db:push": "drizzle-kit push",
     "db:migrate": "drizzle-kit migrate",
     "db:check": "drizzle-kit check",
