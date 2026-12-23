@@ -77,7 +77,7 @@ export async function GET() {
             console.error('[daily-summary] ✗ Failed to calculate lifetime stats, falling back to season stats:', err);
             lifetimePlayerStats = null;
         }
-        const playerStats = await calculatePlayerStats(allPlayers, allMatches, sql, 'current', null);
+        const playerStats = await calculatePlayerStats(allPlayers, allMatches, sql, 'current', currentSeason);
 
         // Get matches from the last day with games
         let recentMatches: RecentMatch[] = [];
@@ -120,6 +120,12 @@ export async function GET() {
             seasonGames: p.record.totalGames,
             lifetimeGames: lifetimeLookup.get(p.name) ?? p.record.totalGames,
             winPercentage: p.winPercentage,
+            ...(p.qualification ? {
+                isQualified: p.qualification.isQualified,
+                monthsPlayed: p.qualification.monthsPlayed.length,
+                requiredMonths: p.qualification.requiredMonths.length,
+                missingMonths: p.qualification.missingMonths,
+            } : {}),
         }));
 
         const summary = await generateDailySummary(recentMatches, mergedStats);

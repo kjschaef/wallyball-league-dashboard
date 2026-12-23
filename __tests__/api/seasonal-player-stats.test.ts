@@ -273,6 +273,65 @@ describe('/api/player-stats with seasonal filtering', () => {
 
       });
     });
+
+    it('enforces monthly qualification for season 20264 but exempts 20263 and 20260', async () => {
+      jest.useFakeTimers({ advanceTimers: true });
+      jest.setSystemTime(new Date('2026-12-22T12:00:00.000Z').getTime());
+
+      try {
+        // 2026 Q4 (20264): Alice plays all 3 months (50 G), Bob plays Oct & Dec only (60 G)
+        mockSql.mockImplementation((queryType) => {
+          if (queryType === 'players') return Promise.resolve(mockPlayers);
+          if (queryType === 'matches') {
+            return Promise.resolve([
+              { id: 1, team_one_player_one_id: 1, team_two_player_one_id: 2, team_one_games_won: 15, team_two_games_won: 15, date: '2026-10-10T12:00:00.000Z' },
+              { id: 2, team_one_player_one_id: 1, team_two_player_one_id: null, team_one_games_won: 5, team_two_games_won: 5, date: '2026-11-10T12:00:00.000Z' },
+              { id: 3, team_one_player_one_id: 1, team_two_player_one_id: null, team_one_games_won: 5, team_two_games_won: 5, date: '2026-12-10T12:00:00.000Z' },
+              { id: 4, team_one_player_one_id: 2, team_two_player_one_id: null, team_one_games_won: 20, team_two_games_won: 10, date: '2026-12-15T12:00:00.000Z' },
+            ]);
+          }
+          return Promise.resolve([]);
+        });
+
+        const q4Res = await GET(new NextRequest('http://localhost:3000/api/player-stats?season=20264'));
+        const q4Stats = await q4Res.json();
+        const q4Alice = q4Stats.find((p: any) => p.name === 'Alice');
+        const q4Bob = q4Stats.find((p: any) => p.name === 'Bob');
+
+        expect(q4Alice.qualification.monthlyRequirementApplies).toBe(true);
+        expect(q4Alice.qualification.isQualified).toBe(true);
+        expect(q4Alice.qualification.missingMonths).toEqual([]);
+        expect(q4Bob.qualification.monthlyRequirementApplies).toBe(true);
+        expect(q4Bob.qualification.isQualified).toBe(false);
+        expect(q4Bob.qualification.missingMonths).toEqual(['2026-11']);
+
+        // 2026 Q3 (20263): Bob plays only in July (60 G) -> qualified under legacy rule
+        mockSql.mockImplementation((queryType) => {
+          if (queryType === 'players') return Promise.resolve(mockPlayers);
+          if (queryType === 'matches') {
+            return Promise.resolve([
+              { id: 5, team_one_player_one_id: 2, team_two_player_one_id: null, team_one_games_won: 35, team_two_games_won: 25, date: '2026-07-10T12:00:00.000Z' },
+            ]);
+          }
+          return Promise.resolve([]);
+        });
+
+        const q3Res = await GET(new NextRequest('http://localhost:3000/api/player-stats?season=20263'));
+        const q3Stats = await q3Res.json();
+        const q3Bob = q3Stats.find((p: any) => p.name === 'Bob');
+        expect(q3Bob.qualification.monthlyRequirementApplies).toBe(false);
+        expect(q3Bob.qualification.isQualified).toBe(true);
+
+        // Annual 2026 (20260): Bob plays only in July (60 G) -> qualified under legacy rule
+        const annualRes = await GET(new NextRequest('http://localhost:3000/api/player-stats?season=20260'));
+        const annualStats = await annualRes.json();
+        const annualBob = annualStats.find((p: any) => p.name === 'Bob');
+        expect(annualBob.qualification.monthlyRequirementApplies).toBe(false);
+        expect(annualBob.qualification.isQualified).toBe(true);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 
 

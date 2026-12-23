@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { getPlayerThreshold } from '../lib/playerFiltering';
+import { filterStandingsPlayers } from '../lib/playerFiltering';
+import type { StandingsQualification } from '../lib/types';
 
 interface Season {
     id: number;
@@ -18,6 +19,7 @@ interface PlayerStats {
         winPercentage: number;
     };
     winPercentage: number;
+    qualification?: StandingsQualification;
 }
 
 export interface Winner {
@@ -75,14 +77,11 @@ export function useSeasonChampions() {
                     }
                     const stats: PlayerStats[] = await statsRes.json();
 
-                    const threshold = getPlayerThreshold(stats, false);
-                    if (typeof threshold !== 'number' || isNaN(threshold)) {
-                        console.warn(`Invalid threshold for season ${season.name}`);
-                        return null;
-                    }
-
-                    const eligiblePlayers = stats.filter(p => (p.record?.totalGames ?? 0) >= threshold);
-                    const sortedPlayers = eligiblePlayers.sort((a, b) => b.winPercentage - a.winPercentage);
+                    const { players: eligiblePlayers } = filterStandingsPlayers(stats, false);
+                    const sortedPlayers = [...eligiblePlayers].sort((a, b) => {
+                        if (b.winPercentage !== a.winPercentage) return b.winPercentage - a.winPercentage;
+                        return (b.record?.wins ?? 0) - (a.record?.wins ?? 0);
+                    });
 
                     if (sortedPlayers.length > 0) {
                         return {

@@ -1,7 +1,14 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getPlayerThreshold } from '../lib/playerFiltering';
+import { MINIMUM_GAMES_THRESHOLD } from '../lib/constants';
+import { formatMonthShort } from '../../lib/seasons';
+import {
+  filterStandingsPlayers,
+  isPlayerQualified,
+  type StandingsFilterResult,
+} from '../lib/playerFiltering';
+import type { StandingsQualification } from '../lib/types';
 
 interface StandingPlayer {
   id: number;
@@ -13,6 +20,7 @@ interface StandingPlayer {
   };
   winPercentage: number;
   isProvisional?: boolean;
+  qualification?: StandingsQualification;
 }
 
 interface QuarterlyStandingsTableProps {
@@ -23,6 +31,15 @@ interface QuarterlyStandingsTableProps {
   onOpenDossier?: (playerId: number) => void;
 }
 
+const DEFAULT_FILTER_META: Omit<StandingsFilterResult<StandingPlayer>, 'players'> = {
+  isFilteringQualifiedOnly: false,
+  isFallbackActive: false,
+  qualifiedCount: 0,
+  monthlyRequirementApplies: false,
+  requiredMonths: [],
+  totalSeasonMonths: 0,
+};
+
 export function QuarterlyStandingsTable({
   season,
   showAllPlayers = false,
@@ -31,6 +48,9 @@ export function QuarterlyStandingsTable({
   onOpenDossier,
 }: QuarterlyStandingsTableProps) {
   const [standings, setStandings] = useState<StandingPlayer[]>([]);
+  const [filterMeta, setFilterMeta] = useState<Omit<StandingsFilterResult<StandingPlayer>, 'players'>>(
+    DEFAULT_FILTER_META
+  );
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -43,15 +63,21 @@ export function QuarterlyStandingsTable({
         if (!res.ok) throw new Error('Failed to fetch season stats');
         const data: StandingPlayer[] = await res.json();
 
-        const threshold = getPlayerThreshold(data || [], showAllPlayers);
-        const filtered = (data || []).filter((p) => (p.record?.totalGames ?? 0) >= threshold);
-
-        filtered.sort((a, b) => {
+        const result = filterStandingsPlayers(data || [], showAllPlayers);
+        const sorted = [...result.players].sort((a, b) => {
           if (b.winPercentage !== a.winPercentage) return b.winPercentage - a.winPercentage;
           return (b.record?.wins ?? 0) - (a.record?.wins ?? 0);
         });
 
-        setStandings(filtered);
+        setStandings(sorted);
+        setFilterMeta({
+          isFilteringQualifiedOnly: result.isFilteringQualifiedOnly,
+          isFallbackActive: result.isFallbackActive,
+          qualifiedCount: result.qualifiedCount,
+          monthlyRequirementApplies: result.monthlyRequirementApplies,
+          requiredMonths: result.requiredMonths,
+          totalSeasonMonths: result.totalSeasonMonths,
+        });
       } catch (err) {
         console.error('Error loading quarterly standings:', err);
       } finally {
@@ -79,13 +105,28 @@ export function QuarterlyStandingsTable({
             Season Standings
           </h2>
           <p className="text-xs text-[#525866]">
-            Ranked by Win % &amp; Match Record{onSelectPlayer ? ' · Click row to filter chart' : ''}
+            Ranked by Win % · Qualify: {MINIMUM_GAMES_THRESHOLD}+ games
+            {filterMeta.monthlyRequirementApplies ? ' & 1+ game/month' : ''}
+            {onSelectPlayer ? ' · Click row to filter chart' : ''}
           </p>
         </div>
         <span className="text-xs font-mono font-bold px-2.5 py-1 bg-[#191D23] text-[#F59E0B] rounded-md shrink-0">
-          {standings.length} Active Players
+          {filterMeta.isFilteringQualifiedOnly
+            ? `${standings.length} Qualified`
+            : `${standings.length} Active Players`}
         </span>
       </div>
+
+      {filterMeta.isFallbackActive && standings.length > 0 && (
+        <div
+          data-testid="standings-fallback-notice"
+          className="bg-[#FAF7F2] border border-[#191D23]/25 rounded-md px-3 py-2 text-xs text-[#525866]"
+        >
+          {filterMeta.monthlyRequirementApplies
+            ? `No players have qualified yet (${MINIMUM_GAMES_THRESHOLD}+ games & 1+ game per month). Showing all active players.`
+            : `No players have reached ${MINIMUM_GAMES_THRESHOLD} games yet. Showing all active players.`}
+        </div>
+      )}
 
       {standings.length === 0 ? (
         <div className="text-center py-8 text-[#525866] text-sm">
@@ -109,6 +150,18 @@ export function QuarterlyStandingsTable({
                 const rank = idx + 1;
                 const winRate = player.winPercentage;
                 const isFocused = focusedPlayerId === player.id;
+                const totalGames = player.record?.totalGames ?? 0;
+                const qualification = player.qualification;
+                const qualified = isPlayerQualified(player);
+                const meetsGames = qualification
+                  ? qualification.meetsGamesRequirement
+                  : totalGames >= MINIMUM_GAMES_THRESHOLD;
+                const monthlyApplies = qualification?.monthlyRequirementApplies ?? false;
+                const meetsMonthly = qualification ? qualification.meetsMonthlyRequirement : true;
+                const missingMonths = qualification?.missingMonths ?? [];
+                const monthsPlayed = qualification?.monthsPlayed ?? [];
+                const requiredMonths = qualification?.requiredMonths ?? [];
+                const dimRow = showAllPlayers && filterMeta.qualifiedCount > 0 && !qualified;
                 const winRateColor =
                   winRate >= 55 ? 'text-[#15803D]' :
                   winRate >= 45 ? 'text-[#191D23]' :
@@ -120,7 +173,9 @@ export function QuarterlyStandingsTable({
                     onClick={onSelectPlayer ? () => onSelectPlayer(player.id) : undefined}
                     className={`transition-colors ${
                       onSelectPlayer ? 'cursor-pointer' : ''
-                    } ${isFocused ? 'bg-[#F1ECE1]' : 'hover:bg-[#FAF7F2]'}`}
+                    } ${isFocused ? 'bg-[#F1ECE1]' : 'hover:bg-[#FAF7F2]'} ${
+                      dimRow ? 'opacity-80' : ''
+                    }`}
                   >
                     <td className="py-2.5 px-2 text-center font-mono text-xs font-bold">
                       {rank <= 3 ? (
@@ -140,9 +195,47 @@ export function QuarterlyStandingsTable({
                       )}
                     </td>
                     <td className="py-2.5 px-3">
-                      <span className={`font-bold text-[#191D23] ${isFocused ? 'underline decoration-[#1D4ED8] decoration-2 underline-offset-2' : ''}`}>
-                        {player.name}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className={`font-bold text-[#191D23] ${isFocused ? 'underline decoration-[#1D4ED8] decoration-2 underline-offset-2' : ''}`}>
+                          {player.name}
+                        </span>
+                        {!filterMeta.isFilteringQualifiedOnly && (
+                          qualified ? (
+                            <span
+                              data-testid="qualification-badge-qualified"
+                              title={
+                                monthlyApplies
+                                  ? `Qualified: ${totalGames}/${MINIMUM_GAMES_THRESHOLD}+ games and played ${monthsPlayed.length}/${requiredMonths.length} required months`
+                                  : `Qualified: ${totalGames}/${MINIMUM_GAMES_THRESHOLD}+ games`
+                              }
+                              className="bg-[#DCFCE7] text-[#15803D] border border-[#15803D]/30 text-[10px] font-mono font-bold px-1.5 py-0.5 rounded"
+                            >
+                              Qualified
+                            </span>
+                          ) : (
+                            <>
+                              {!meetsGames && (
+                                <span
+                                  data-testid="qualification-badge-games"
+                                  title={`Needs ${Math.max(0, MINIMUM_GAMES_THRESHOLD - totalGames)} more game${MINIMUM_GAMES_THRESHOLD - totalGames === 1 ? '' : 's'} to qualify (${totalGames}/${MINIMUM_GAMES_THRESHOLD})`}
+                                  className="bg-[#FEF3C7] text-[#92400E] border border-[#191D23]/30 text-[10px] font-mono font-bold px-1.5 py-0.5 rounded"
+                                >
+                                  {totalGames}/{MINIMUM_GAMES_THRESHOLD} G
+                                </span>
+                              )}
+                              {monthlyApplies && !meetsMonthly && missingMonths.length > 0 && (
+                                <span
+                                  data-testid="qualification-badge-months"
+                                  title={`Missing required month${missingMonths.length === 1 ? '' : 's'}: ${missingMonths.map(formatMonthShort).join(', ')} (${monthsPlayed.length}/${requiredMonths.length} played)`}
+                                  className="bg-[#FEE2E2] text-[#991B1B] border border-[#DC2626]/30 text-[10px] font-mono font-bold px-1.5 py-0.5 rounded"
+                                >
+                                  Missed {missingMonths.map(formatMonthShort).join(', ')}
+                                </span>
+                              )}
+                            </>
+                          )
+                        )}
+                      </div>
                     </td>
                     <td className={`py-2.5 px-3 text-right font-mono font-bold ${winRateColor}`}>
                       {winRate.toFixed(1)}%
@@ -153,7 +246,7 @@ export function QuarterlyStandingsTable({
                       <span className="text-[#DC2626] font-bold">{player.record?.losses ?? 0}</span>
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-xs font-semibold text-[#525866]">
-                      {player.record?.totalGames ?? 0}
+                      {totalGames}
                     </td>
                     {onOpenDossier && (
                       <td className="py-2.5 pl-2 text-right">

@@ -237,4 +237,72 @@ describe('/api/daily-summary GET', () => {
       process.env.DATABASE_URL = originalDatabaseUrl;
     }
   });
+
+  it('passes currentSeason to calculatePlayerStats and forwards qualification fields when present', async () => {
+    const currentSeason = {
+      name: '2026 Q4',
+      start_date: '2026-10-01',
+      end_date: '2026-12-31',
+    };
+    mockGetCurrentSeasonByDate.mockReturnValue(currentSeason);
+
+    mockSql.mockImplementation((queryType) => {
+      if (queryType === 'matches') {
+        return Promise.resolve([
+          { id: 12, date: '2026-12-20T02:00:00.000Z', team_one_games_won: 3, team_two_games_won: 1 },
+        ]);
+      }
+      if (queryType === 'players') {
+        return Promise.resolve([{ id: 1, name: 'Alice' }]);
+      }
+      return Promise.resolve([]);
+    });
+
+    mockCalculatePlayerStats
+      .mockResolvedValueOnce([{ name: 'Alice', record: { totalGames: 120 }, winPercentage: 65 }])
+      .mockResolvedValueOnce([
+        {
+          name: 'Alice',
+          record: { totalGames: 55 },
+          winPercentage: 60,
+          qualification: {
+            isQualified: false,
+            meetsGamesRequirement: true,
+            meetsMonthlyRequirement: false,
+            monthlyRequirementApplies: true,
+            monthsPlayed: ['2026-10', '2026-12'],
+            requiredMonths: ['2026-10', '2026-11', '2026-12'],
+            missingMonths: ['2026-11'],
+            totalSeasonMonths: 3,
+          },
+        },
+      ]);
+    mockGenerateDailySummary.mockResolvedValue('Qualification-aware summary');
+
+    const response = await GET();
+    expect(response.status).toBe(200);
+    expect(mockCalculatePlayerStats).toHaveBeenNthCalledWith(
+      2,
+      [{ id: 1, name: 'Alice' }],
+      expect.any(Array),
+      expect.any(Function),
+      'current',
+      currentSeason
+    );
+    expect(mockGenerateDailySummary).toHaveBeenCalledWith(
+      [expect.objectContaining({ id: 12 })],
+      [
+        {
+          name: 'Alice',
+          seasonGames: 55,
+          lifetimeGames: 120,
+          winPercentage: 60,
+          isQualified: false,
+          monthsPlayed: 2,
+          requiredMonths: 3,
+          missingMonths: ['2026-11'],
+        },
+      ]
+    );
+  });
 });

@@ -17,6 +17,10 @@ export interface PlayerSummaryStats {
   seasonGames: number;
   lifetimeGames: number;
   winPercentage: number;
+  isQualified?: boolean;
+  monthsPlayed?: number;
+  requiredMonths?: number;
+  missingMonths?: string[];
 }
 
 export interface RecentMatch {
@@ -109,7 +113,13 @@ export async function analyzePlayerPerformance(
       name: p.name,
       winPercentage: p.winPercentage,
       totalGames: p.record.totalGames,
-      yearsPlayed: p.yearsPlayed
+      yearsPlayed: p.yearsPlayed,
+      ...(p.qualification ? {
+        isQualified: p.qualification.isQualified,
+        monthsPlayed: p.qualification.monthsPlayed.length,
+        requiredMonths: p.qualification.requiredMonths.length,
+        missingMonths: p.qualification.missingMonths,
+      } : {}),
     }));
 
     const lifetimeSummary = formatPlayerSummary(lifetimePlayers);

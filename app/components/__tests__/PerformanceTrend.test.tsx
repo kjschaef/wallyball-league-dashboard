@@ -118,4 +118,76 @@ describe('PerformanceTrend', () => {
       expect(yAxis.getAttribute('data-domain')).toBe('[47.5,77.5]');
     });
   });
+
+  it('filters out 50+ game players missing a required month unless showAllPlayers is true', async () => {
+    global.fetch = jest.fn((url: RequestInfo) => {
+      if ((url as string).includes('/api/player-stats')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve([
+            {
+              id: 1,
+              name: 'Qualified',
+              record: { wins: 35, losses: 15, totalGames: 50 },
+              winPercentage: 70,
+              qualification: {
+                isQualified: true,
+                meetsGamesRequirement: true,
+                meetsMonthlyRequirement: true,
+                monthlyRequirementApplies: true,
+                monthsPlayed: ['2026-10', '2026-11', '2026-12'],
+                requiredMonths: ['2026-10', '2026-11', '2026-12'],
+                missingMonths: [],
+                totalSeasonMonths: 3,
+              },
+            },
+            {
+              id: 2,
+              name: 'MissedNov',
+              record: { wins: 45, losses: 15, totalGames: 60 },
+              winPercentage: 75,
+              qualification: {
+                isQualified: false,
+                meetsGamesRequirement: true,
+                meetsMonthlyRequirement: false,
+                monthlyRequirementApplies: true,
+                monthsPlayed: ['2026-10', '2026-12'],
+                requiredMonths: ['2026-10', '2026-11', '2026-12'],
+                missingMonths: ['2026-11'],
+                totalSeasonMonths: 3,
+              },
+            },
+          ]),
+        } as any);
+      }
+
+      if ((url as string).includes('/api/player-trends')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve([
+            {
+              name: 'Qualified',
+              dailyStats: { '2026-12-10': { winPercentage: 70, totalWins: 35, totalGames: 50 } },
+            },
+            {
+              name: 'MissedNov',
+              dailyStats: { '2026-12-10': { winPercentage: 75, totalWins: 45, totalGames: 60 } },
+            },
+          ]),
+        } as any);
+      }
+
+      return Promise.resolve({ ok: false } as any);
+    }) as any;
+
+    const { rerender } = render(<PerformanceTrend season="current" showAllPlayers={false} />);
+
+    expect(await screen.findByTestId('line-Qualified')).not.toBeNull();
+    expect(screen.queryByTestId('line-MissedNov')).toBeNull();
+
+    rerender(<PerformanceTrend season="current" showAllPlayers={true} />);
+
+    expect(await screen.findByTestId('line-Qualified')).not.toBeNull();
+    expect(await screen.findByTestId('line-MissedNov')).not.toBeNull();
+  });
 });
