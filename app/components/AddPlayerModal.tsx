@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { X } from 'lucide-react';
 
 export interface PlayerData {
   name: string;
@@ -45,12 +46,26 @@ export function AddPlayerModal({ isOpen, onClose, onSubmit }: AddPlayerModalProp
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50 p-4">
-      <div className="bg-white rounded-lg p-6 w-full max-w-md">
-        <h2 className="text-xl font-bold mb-4">Add New Player</h2>
+    <div className="fixed inset-0 bg-[#191D23]/65 backdrop-blur-[1px] flex justify-center items-center z-50 p-4">
+      <div className="bg-white border-2 border-[#191D23] shadow-[4px_4px_0_#191D23] rounded-[12px] p-6 w-full max-w-md relative">
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={isSubmitting}
+          aria-label="Close modal"
+          className="absolute top-4 right-4 p-1 rounded-md text-[#525866] hover:bg-[#F1ECE1] hover:text-[#191D23] transition-colors"
+        >
+          <X className="w-5 h-5" />
+        </button>
+        <h2 className="font-display text-xl font-extrabold text-[#191D23] mb-1">
+          Add New Player
+        </h2>
+        <p className="text-xs text-[#525866] mb-4">
+          Add a player to the CFA Wallyball league roster.
+        </p>
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <label htmlFor="name" className="block text-sm font-medium text-gray-700">
+          <div className="space-y-1.5">
+            <label htmlFor="name" className="block text-sm font-semibold text-[#191D23]">
               Name
             </label>
             <input
@@ -58,12 +73,12 @@ export function AddPlayerModal({ isOpen, onClose, onSubmit }: AddPlayerModalProp
               name="name"
               type="text"
               required
-              className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border-[1.5px] border-[#191D23]/40 rounded-md bg-white text-[#191D23] focus:outline-none focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]"
               placeholder="Enter player name"
             />
           </div>
-          <div className="space-y-2">
-            <label htmlFor="startYear" className="block text-sm font-medium text-gray-700">
+          <div className="space-y-1.5">
+            <label htmlFor="startYear" className="block text-sm font-semibold text-[#191D23]">
               Start Year (Optional)
             </label>
             <input
@@ -72,19 +87,19 @@ export function AddPlayerModal({ isOpen, onClose, onSubmit }: AddPlayerModalProp
               type="number"
               min="1900"
               max="2100"
-              className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border-[1.5px] border-[#191D23]/40 rounded-md bg-white text-[#191D23] focus:outline-none focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]"
               placeholder="e.g., 2024"
             />
           </div>
-          <div className="space-y-2">
-            <label htmlFor="phoneNumber" className="block text-sm font-medium text-gray-700">
+          <div className="space-y-1.5">
+            <label htmlFor="phoneNumber" className="block text-sm font-semibold text-[#191D23]">
               Phone Number (Optional)
             </label>
             <input
               id="phoneNumber"
               name="phoneNumber"
               type="tel"
-              className="w-full p-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border-[1.5px] border-[#191D23]/40 rounded-md bg-white text-[#191D23] focus:outline-none focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]"
               placeholder="+1 555-123-4567"
             />
           </div>
@@ -93,25 +108,25 @@ export function AddPlayerModal({ isOpen, onClose, onSubmit }: AddPlayerModalProp
               id="smsOptIn"
               name="smsOptIn"
               type="checkbox"
-              className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+              className="h-4 w-4 rounded border-[#191D23]/40 text-[#1D4ED8] focus:ring-[#1D4ED8]"
             />
-            <label htmlFor="smsOptIn" className="text-sm font-medium text-gray-700 cursor-pointer">
+            <label htmlFor="smsOptIn" className="text-sm font-semibold text-[#191D23] cursor-pointer">
               Opt in to weekly SMS RSVP reminders
             </label>
           </div>
-          <div className="flex gap-2 pt-2">
+          <div className="flex gap-2.5 pt-2">
             <button
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+              className="flex-1 px-4 py-2 border-[1.5px] border-[#191D23] bg-white text-[#191D23] font-semibold rounded-md hover:bg-[#F1ECE1] transition-colors disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+              className="flex-1 px-4 py-2 bg-[#1D4ED8] text-white font-bold rounded-md varsity-btn hover:bg-[#1E40AF] disabled:opacity-50"
             >
               {isSubmitting ? 'Adding...' : 'Add Player'}
             </button>

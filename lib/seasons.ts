@@ -138,3 +138,107 @@ export function getSeasonIdFromMatch(matchDate: string, _seasons?: SeasonInfo[])
   return year * 10 + quarter;
 }
 
+/** First quarterly season ID subject to the once-per-month standings qualification rule (2026 Q4). */
+export const MONTHLY_QUALIFICATION_START_SEASON_ID = 20264;
+
+const SHORT_MONTH_NAMES = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+] as const;
+
+const ISO_DATE_PREFIX_RE = /^(\d{4})-(\d{2})-\d{2}$/;
+
+export function isQuarterlySeasonId(id: number): boolean {
+  return (
+    Number.isInteger(id) &&
+    id > 0 &&
+    Math.floor(id / 10) >= 2000 &&
+    id % 10 >= 1 &&
+    id % 10 <= 4
+  );
+}
+
+export function parseSeasonIdFromDates(startDate?: string, endDate?: string): number | null {
+  if (!startDate || !endDate) return null;
+  const startMatch = ISO_DATE_PREFIX_RE.exec(startDate.slice(0, 10));
+  const endMatch = ISO_DATE_PREFIX_RE.exec(endDate.slice(0, 10));
+  if (!startMatch || !endMatch) return null;
+
+  const startYear = Number(startMatch[1]);
+  const startMonth = Number(startMatch[2]);
+  const endYear = Number(endMatch[1]);
+  const endMonth = Number(endMatch[2]);
+
+  if (startYear !== endYear) return null;
+
+  if (startMonth === 1 && endMonth === 3) return startYear * 10 + 1;
+  if (startMonth === 4 && endMonth === 6) return startYear * 10 + 2;
+  if (startMonth === 7 && endMonth === 9) return startYear * 10 + 3;
+  if (startMonth === 10 && endMonth === 12) return startYear * 10 + 4;
+
+  return null;
+}
+
+export function doesSeasonRequireMonthlyPlay(
+  season: Partial<Pick<SeasonInfo, 'id' | 'start_date' | 'end_date'>> | null | undefined
+): boolean {
+  if (!season) return false;
+  const seasonId =
+    typeof season.id === 'number'
+      ? season.id
+      : parseSeasonIdFromDates(season.start_date, season.end_date);
+  return (
+    seasonId !== null &&
+    isQuarterlySeasonId(seasonId) &&
+    seasonId >= MONTHLY_QUALIFICATION_START_SEASON_ID
+  );
+}
+
+export function getSeasonMonths(
+  season: Partial<Pick<SeasonInfo, 'start_date' | 'end_date'>> | null | undefined
+): string[] {
+  if (!season?.start_date || !season?.end_date) return [];
+  const startMatch = ISO_DATE_PREFIX_RE.exec(season.start_date.slice(0, 10));
+  const endMatch = ISO_DATE_PREFIX_RE.exec(season.end_date.slice(0, 10));
+  if (!startMatch || !endMatch) return [];
+
+  let year = Number(startMatch[1]);
+  let month = Number(startMatch[2]);
+  const endYear = Number(endMatch[1]);
+  const endMonth = Number(endMatch[2]);
+
+  if (month < 1 || month > 12 || endMonth < 1 || endMonth > 12) return [];
+  if (year > endYear || (year === endYear && month > endMonth)) return [];
+
+  const months: string[] = [];
+  while (year < endYear || (year === endYear && month <= endMonth)) {
+    months.push(`${year}-${String(month).padStart(2, '0')}`);
+    month++;
+    if (month > 12) {
+      month = 1;
+      year++;
+    }
+    if (months.length >= 240) break;
+  }
+
+  return months;
+}
+
+export function getRequiredSeasonMonths(
+  season: Partial<Pick<SeasonInfo, 'id' | 'start_date' | 'end_date'>> | null | undefined,
+  referenceDate: Date = new Date()
+): string[] {
+  if (!doesSeasonRequireMonthlyPlay(season)) return [];
+  const currentMonthKey = `${referenceDate.getUTCFullYear()}-${String(
+    referenceDate.getUTCMonth() + 1
+  ).padStart(2, '0')}`;
+  return getSeasonMonths(season).filter((m) => m <= currentMonthKey);
+}
+
+export function formatMonthShort(monthKey: string): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(monthKey);
+  if (!match) return monthKey;
+  const monthIndex = Number(match[2]) - 1;
+  if (monthIndex < 0 || monthIndex >= SHORT_MONTH_NAMES.length) return monthKey;
+  return SHORT_MONTH_NAMES[monthIndex];
+}

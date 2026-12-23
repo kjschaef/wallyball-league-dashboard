@@ -1,14 +1,31 @@
 'use client';
 
 import { format } from 'date-fns';
-import { Trash2, Copy, MessageSquare } from 'lucide-react';
-import type { PlayerLike, SignupLike, UnavailableLike } from '../lib/signups';
+import { Trash2, Copy, Clock, MessageSquare } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from './ui/alert-dialog';
+import {
+  formatGameTimeRange,
+  getGameTimeForDate,
+  type DayGameTimes,
+  type PlayerLike,
+  type SignupLike,
+  type UnavailableLike,
+} from '../lib/signups';
 
 interface SignupsStatusPanelsProps {
   unavailableThisWeek: Array<UnavailableLike & { id: number; name: string }>;
   noResponseThisWeek: Array<PlayerLike & { smsOptIn?: boolean | null }>;
   hasPlayerLoadError: boolean;
-  onRemoveUnavailable: (entryId: number) => void;
+  onRemoveUnavailable: (entry: { id: number; name: string }) => void;
   onSendSmsReminders: () => void;
   isSendingReminders: boolean;
   reminderFeedback: { tone: 'success' | 'error'; message: string } | null;
@@ -29,23 +46,24 @@ export function SignupsStatusPanels({
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-rose-800">
+      <div className="varsity-card-sm p-4 space-y-2.5">
+        <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#DC2626]">
           Unavailable This Week ({unavailableThisWeek.length})
         </h2>
         {unavailableThisWeek.length === 0 ? (
-          <p className="mt-1 text-sm text-rose-700">No one has marked themselves out yet.</p>
+          <p className="text-xs text-[#525866]">No one has marked themselves out yet.</p>
         ) : (
-          <ul className="mt-2 flex flex-wrap gap-2">
+          <ul className="flex flex-wrap gap-2">
             {unavailableThisWeek.map((player) => (
               <li
                 key={player.id}
-                className="flex items-center gap-1 rounded-full border border-rose-200 bg-white px-3 py-1 text-sm text-rose-700"
+                className="flex items-center gap-1 rounded-md border-[1.5px] border-[#191D23] bg-[#FEE2E2]/60 px-2.5 py-1 text-xs font-bold text-[#7F1D1D]"
               >
                 <span>{player.name}</span>
                 <button
-                  onClick={() => onRemoveUnavailable(player.id)}
-                  className="rounded-full p-1 text-rose-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                  type="button"
+                  onClick={() => onRemoveUnavailable({ id: player.id, name: player.name })}
+                  className="rounded p-0.5 text-[#7F1D1D]/70 transition-colors hover:bg-red-200 hover:text-[#7F1D1D] cursor-pointer"
                   title="Remove unavailable player"
                   aria-label={`Remove ${player.name} from unavailable list`}
                 >
@@ -57,9 +75,9 @@ export function SignupsStatusPanels({
         )}
       </div>
 
-      <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+      <div className="varsity-card-sm p-4 space-y-2.5">
         <header className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-700">
+          <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#525866]">
             No Response ({noResponseThisWeek.length})
           </h2>
           {!hasPlayerLoadError && noResponseThisWeek.length > 0 && (
@@ -67,7 +85,7 @@ export function SignupsStatusPanels({
               type="button"
               onClick={onSendSmsReminders}
               disabled={isSendingReminders}
-              className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-white px-2.5 py-1 text-xs font-semibold text-blue-700 shadow-sm transition-colors hover:bg-blue-50 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-md border-[1.5px] border-[#191D23] bg-white px-2.5 py-1 text-xs font-bold text-[#1D4ED8] shadow-[1px_1px_0_#191D23] transition-colors hover:bg-[#DBEAFE]/50 disabled:opacity-50 cursor-pointer"
             >
               <MessageSquare className="h-3.5 w-3.5" />
               <span>
@@ -84,10 +102,10 @@ export function SignupsStatusPanels({
         {reminderFeedback && (
           <p
             role="status"
-            className={`mt-2 rounded border px-2.5 py-1.5 text-xs font-medium ${
+            className={`rounded-md border-[1.5px] border-[#191D23] px-2.5 py-1.5 text-xs font-semibold ${
               reminderFeedback.tone === 'success'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                : 'border-rose-200 bg-rose-50 text-rose-800'
+                ? 'bg-[#DCFCE7] text-[#14532D]'
+                : 'bg-[#FEE2E2] text-[#7F1D1D]'
             }`}
           >
             {reminderFeedback.message}
@@ -95,17 +113,17 @@ export function SignupsStatusPanels({
         )}
 
         {hasPlayerLoadError ? (
-          <p className="mt-1 text-sm text-rose-600">Failed to load players.</p>
+          <p className="text-xs text-red-700 font-semibold">Failed to load players.</p>
         ) : noResponseThisWeek.length === 0 ? (
-          <p className="mt-1 text-sm font-medium text-emerald-700">Everyone has responded!</p>
+          <p className="text-xs font-bold text-[#15803D]">Everyone has responded!</p>
         ) : (
-          <ul className="mt-2 flex flex-wrap gap-2">
+          <ul className="flex flex-wrap gap-2">
             {noResponseThisWeek.map((player) => (
               <li
                 key={player.id}
-                className="inline-flex items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-sm text-slate-700 shadow-sm"
+                className="inline-flex items-center rounded-md border border-[#191D23]/40 bg-[#FAF7F2] px-2.5 py-1 text-xs font-semibold text-[#191D23]"
               >
-                <span>{player.name}</span>
+                {player.name}
               </li>
             ))}
           </ul>
@@ -131,53 +149,76 @@ export function SignupCountdownCard({ mode, targetDate, now }: SignupCountdownCa
 
   if (mode === 'open') {
     return (
-      <div className="mx-auto w-full max-w-2xl rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-center text-amber-900 md:w-1/2">
-        <div className="text-sm">
-          <span className="font-semibold">Signups close in: </span>
-          <span className="font-mono tabular-nums">
-            {days > 0 && `${days}d `}
-            {hours.toString().padStart(2, '0')}:
-            {minutes.toString().padStart(2, '0')}:
-            {seconds.toString().padStart(2, '0')}
-          </span>
+      <div className="scoreboard-panel p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div className="text-xs font-extrabold uppercase tracking-wider text-[#F59E0B]">
+            Signups close in:
+          </div>
+          <div className="text-xs text-slate-300 mt-0.5">
+            Closes {format(targetDate, 'EEEE')} at {format(targetDate, 'h:mm a')} EST
+          </div>
         </div>
-        <div className="mt-1 text-xs font-medium text-amber-700">
-          Closes {format(targetDate, 'EEEE')} at {format(targetDate, 'h:mm a')}
+        <div className="flex items-center gap-1.5 font-mono text-sm font-extrabold">
+          {days > 0 && (
+            <span className="px-2.5 py-1.5 rounded bg-slate-800 border border-white/10 text-[#F59E0B] tabular-nums">
+              {days.toString().padStart(2, '0')}D
+            </span>
+          )}
+          <span className="px-2.5 py-1.5 rounded bg-slate-800 border border-white/10 text-[#F59E0B] tabular-nums">
+            {hours.toString().padStart(2, '0')}H
+          </span>
+          <span className="px-2.5 py-1.5 rounded bg-slate-800 border border-white/10 text-[#F59E0B] tabular-nums">
+            {minutes.toString().padStart(2, '0')}M
+          </span>
+          <span className="px-2.5 py-1.5 rounded bg-slate-800 border border-white/10 text-white tabular-nums">
+            {seconds.toString().padStart(2, '0')}S
+          </span>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-slate-50/80 px-4 py-4 text-slate-700">
-      <div className="mb-3 text-center text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+    <div className="scoreboard-panel shadow-[4px_4px_0_#1D4ED8] p-5 sm:p-6">
+      <div className="mb-4 text-center text-xs font-extrabold uppercase tracking-[0.16em] text-[#F59E0B]">
         Next Week&apos;s Signups Open In
       </div>
-      <div className="mx-auto grid max-w-2xl grid-cols-4 gap-2 text-center">
-        {[
-          { label: 'Days', value: days, accent: false },
-          { label: 'Hours', value: hours, accent: false },
-          { label: 'Minutes', value: minutes, accent: false },
-          { label: 'Seconds', value: seconds, accent: true },
-        ].map((unit) => (
-          <div key={unit.label} className="rounded-md border border-slate-200/80 bg-white/85 px-2 py-2">
-            <div
-              className={`font-mono text-xl font-medium tabular-nums md:text-2xl ${
-                unit.accent ? 'text-rose-500' : 'text-slate-700'
-              }`}
-            >
-              {unit.value.toString().padStart(2, '0')}
-            </div>
-            <div className="mt-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
-              {unit.label}
-            </div>
+      <div className="mx-auto grid max-w-lg grid-cols-4 gap-2.5 text-center">
+        <div className="rounded-lg border border-white/15 bg-slate-800/80 px-2 py-3">
+          <div className="font-mono text-2xl sm:text-3xl font-extrabold tabular-nums text-[#F59E0B]">
+            {days.toString().padStart(2, '0')}
           </div>
-        ))}
+          <div className="mt-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Days
+          </div>
+        </div>
+        <div className="rounded-lg border border-white/15 bg-slate-800/80 px-2 py-3">
+          <div className="font-mono text-2xl sm:text-3xl font-extrabold tabular-nums text-[#F59E0B]">
+            {hours.toString().padStart(2, '0')}
+          </div>
+          <div className="mt-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Hours
+          </div>
+        </div>
+        <div className="rounded-lg border border-white/15 bg-slate-800/80 px-2 py-3">
+          <div className="font-mono text-2xl sm:text-3xl font-extrabold tabular-nums text-[#F59E0B]">
+            {minutes.toString().padStart(2, '0')}
+          </div>
+          <div className="mt-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Minutes
+          </div>
+        </div>
+        <div className="rounded-lg border border-white/15 bg-slate-800/80 px-2 py-3">
+          <div className="font-mono text-2xl sm:text-3xl font-extrabold tabular-nums text-white">
+            {seconds.toString().padStart(2, '0')}
+          </div>
+          <div className="mt-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Seconds
+          </div>
+        </div>
       </div>
-      <div className="mt-2 text-center">
-        <span className="text-xs font-medium text-slate-500">
-          Opens {format(targetDate, 'EEEE, MMMM do')} at {format(targetDate, 'h:mm a')}
-        </span>
+      <div className="mt-4 text-center text-xs font-medium text-slate-300">
+        Opens {format(targetDate, 'EEEE, MMMM do')} at {format(targetDate, 'h:mm a')} EST
       </div>
     </div>
   );
@@ -186,17 +227,18 @@ export function SignupCountdownCard({ mode, targetDate, now }: SignupCountdownCa
 interface CurrentWeekSignupsSectionProps {
   currentWeekDates: string[];
   currentWeekSunday: Date;
-  signups: Array<SignupLike & { id: number; name: string }>;
-  players: Array<{ id: number; name: string; matches?: Array<{ date: string }> }>;
-  onExport: (sunday: Date, dates: string[]) => void;
+  signups: Array<SignupLike & { id: number; name: string; status: 'registered' | 'waitlisted' }>;
+  players: Array<PlayerLike & { matches?: Array<{ date: string }> }>;
+  dayGameTimes?: DayGameTimes;
+  onExportCurrentWeek: () => void;
 }
 
 export function CurrentWeekSignupsSection({
   currentWeekDates,
-  currentWeekSunday,
   signups,
   players,
-  onExport,
+  dayGameTimes,
+  onExportCurrentWeek,
 }: CurrentWeekSignupsSectionProps) {
   if (currentWeekDates.length === 0) return null;
 
@@ -206,8 +248,7 @@ export function CurrentWeekSignupsSection({
       if (daySignups.length === 0) {
         const matchPlayers = players.filter((p) =>
           p.matches?.some((m) => {
-            const mDate =
-              m.date.length >= 10 ? m.date.slice(0, 10) : format(new Date(m.date), 'yyyy-MM-dd');
+            const mDate = m.date.length >= 10 ? m.date.slice(0, 10) : format(new Date(m.date), 'yyyy-MM-dd');
             return mDate === dateStr;
           })
         );
@@ -229,27 +270,43 @@ export function CurrentWeekSignupsSection({
   if (currentWeekCards.length === 0) return null;
 
   return (
-    <div className="pt-8 mt-8 border-t border-gray-200">
-      <div className="flex justify-between items-center mb-6">
-        <h2 className="text-xl font-bold text-gray-700">Current Week</h2>
+    <div className="pt-6 border-t-2 border-[#191D23]/20 space-y-4">
+      <div className="flex flex-wrap justify-between items-center gap-2">
+        <h2 className="font-display text-xl font-extrabold text-[#191D23]">
+          Current Week
+        </h2>
         <button
-          onClick={() => onExport(currentWeekSunday, currentWeekDates)}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded border border-slate-200 transition-colors"
+          type="button"
+          onClick={onExportCurrentWeek}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#191D23] bg-[#F1ECE1] hover:bg-[#E7E0D0] rounded-md border-[1.5px] border-[#191D23] transition-colors cursor-pointer"
         >
-          <Copy className="w-4 h-4" />
+          <Copy className="w-3.5 h-3.5" />
           <span>Export Current Week</span>
         </button>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {currentWeekCards.map(({ dateStr, daySignups }) => {
           const dateObj = new Date(dateStr + 'T12:00:00');
+          const gameTime = formatGameTimeRange(getGameTimeForDate(dateStr, dayGameTimes));
           return (
-            <div key={dateStr} className="bg-gray-50 rounded-lg border border-gray-200 p-4 opacity-80">
-              <h3 className="font-semibold text-gray-800 mb-3">{format(dateObj, 'EEEE, MMM do')}</h3>
+            <div
+              key={dateStr}
+              className="bg-[#F1ECE1] rounded-[10px] border-[1.5px] border-[#191D23]/50 p-4"
+            >
+              <h3 className="font-display font-bold text-[#191D23]">
+                {format(dateObj, 'EEEE, MMM do')}
+              </h3>
+              <p
+                data-testid={`current-week-game-time-${dateStr}`}
+                className="mt-0.5 mb-2.5 inline-flex items-center gap-1 font-mono text-[11px] font-bold text-[#525866]"
+              >
+                <Clock className="w-3 h-3 text-[#1D4ED8]" aria-hidden="true" />
+                {gameTime}
+              </p>
               <ul className="space-y-1">
                 {daySignups.map((s, idx) => (
-                  <li key={s.id} className="text-sm text-gray-600 flex items-center">
-                    <span className="text-gray-400 font-mono w-4 mr-2">{idx + 1}.</span>
+                  <li key={s.id} className="text-xs font-semibold text-[#191D23] flex items-center">
+                    <span className="text-[#525866] font-mono w-5">{idx + 1}.</span>
                     {s.name}
                   </li>
                 ))}
@@ -259,5 +316,56 @@ export function CurrentWeekSignupsSection({
         })}
       </div>
     </div>
+  );
+}
+
+export interface PendingRemoval {
+  type: 'signup' | 'unavailable';
+  id: number;
+  name: string;
+}
+
+interface SignupRemovalDialogProps {
+  pendingRemoval: PendingRemoval | null;
+  onCancel: () => void;
+  onConfirm: () => void;
+}
+
+export function SignupRemovalDialog({
+  pendingRemoval,
+  onCancel,
+  onConfirm,
+}: SignupRemovalDialogProps) {
+  return (
+    <AlertDialog
+      open={pendingRemoval !== null}
+      onOpenChange={(open) => {
+        if (!open) onCancel();
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            {pendingRemoval?.type === 'unavailable'
+              ? 'Remove Unavailable Player'
+              : 'Remove Player Signup'}
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            {pendingRemoval?.type === 'unavailable'
+              ? `Are you sure you want to remove ${pendingRemoval.name} from the unavailable list?`
+              : `Are you sure you want to remove ${pendingRemoval?.name ?? 'this player'}? If someone is waitlisted, they will be promoted automatically.`}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={onConfirm}
+            className="bg-red-600 hover:bg-red-700 text-white"
+          >
+            Remove
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

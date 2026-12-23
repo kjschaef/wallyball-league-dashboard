@@ -7,13 +7,13 @@ test.describe('Match Recording Flow', () => {
   });
 
   test('should record a match with admin authentication', async ({ page }) => {
-    // 1. Open the FAB and select Record Match
-    await page.getByTitle('Actions').click();
-    await page.getByRole('menuitem', { name: 'Record Match' }).click();
+    // 1. Open Record Match from the global navbar
+    await page.getByRole('navigation', { name: 'Main Navigation' }).getByRole('button', { name: /Log Match/i }).click();
 
     // 2. Wait for the Record Match modal to appear and players to load
-    const modal = page.locator('.fixed.inset-0').locator('.bg-white');
+    const modal = page.locator('.fixed.inset-0 > .bg-white');
     await expect(modal.getByRole('heading', { name: 'Record Match' })).toBeVisible();
+    await modal.getByRole('tab', { name: /Manual Entry/i }).click();
 
     // Locate team sections by their heading text
     const teamOneSection = modal.locator('div.space-y-3').filter({ hasText: 'Team One' });
@@ -81,13 +81,13 @@ test.describe('Match Recording Flow', () => {
   });
 
   test('should record a match with detailed individual game scores', async ({ page }) => {
-    // 1. Open the FAB and select Record Match
-    await page.getByTitle('Actions').click();
-    await page.getByRole('menuitem', { name: 'Record Match' }).click();
+    // 1. Open Record Match from the global navbar
+    await page.getByRole('navigation', { name: 'Main Navigation' }).getByRole('button', { name: /Log Match/i }).click();
 
     // 2. Wait for the Record Match modal to appear and players to load
-    const modal = page.locator('.fixed.inset-0').locator('.bg-white');
+    const modal = page.locator('.fixed.inset-0 > .bg-white');
     await expect(modal.getByRole('heading', { name: 'Record Match' })).toBeVisible();
+    await modal.getByRole('tab', { name: /Manual Entry/i }).click();
 
     const teamOneSection = modal.locator('div.space-y-3').filter({ hasText: 'Team One' });
     const teamTwoSection = modal.locator('div.space-y-3').filter({ hasText: 'Team Two' });
@@ -168,13 +168,13 @@ test.describe('Match Recording Flow', () => {
   });
 
   test('should show error for invalid password', async ({ page }) => {
-    // 1. Open the FAB and select Record Match
-    await page.getByTitle('Actions').click();
-    await page.getByRole('menuitem', { name: 'Record Match' }).click();
+    // 1. Open Record Match from the global navbar
+    await page.getByRole('navigation', { name: 'Main Navigation' }).getByRole('button', { name: /Log Match/i }).click();
 
     // 2. Wait for modal
-    const modal = page.locator('.fixed.inset-0').locator('.bg-white');
+    const modal = page.locator('.fixed.inset-0 > .bg-white');
     await expect(modal.getByRole('heading', { name: 'Record Match' })).toBeVisible();
+    await modal.getByRole('tab', { name: /Manual Entry/i }).click();
 
     const teamOneSection = modal.locator('div.space-y-3').filter({ hasText: 'Team One' });
     const teamTwoSection = modal.locator('div.space-y-3').filter({ hasText: 'Team Two' });
@@ -223,5 +223,98 @@ test.describe('Match Recording Flow', () => {
 
     // 7. Error message should be visible
     await expect(page.getByText('Invalid password')).toBeVisible({ timeout: 10000 });
+  });
+
+  test('should open ChatBot and upload a whiteboard photo to review and confirm matches', async ({ page }) => {
+    await page.route('**/api/chatbot/whiteboard', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          response: 'Here are the matches I read from the whiteboard. Please check them before I log anything:',
+          type: 'whiteboard_results',
+          timestamp: new Date().toISOString(),
+          date: '2026-10-23',
+          additionalData: {
+            date: '2026-10-23',
+            roster: ['Alice', 'Bob', 'Charlie', 'David'],
+            matches: [
+              {
+                matchNumber: 1,
+                teamOne: {
+                  players: [
+                    { raw: 'Alice', matched: 'Alice', confidence: 'exact', candidates: [] },
+                    { raw: 'Bob', matched: 'Bob', confidence: 'exact', candidates: [] },
+                  ],
+                },
+                teamTwo: {
+                  players: [
+                    { raw: 'Charlie', matched: 'Charlie', confidence: 'exact', candidates: [] },
+                    { raw: 'David', matched: 'David', confidence: 'exact', candidates: [] },
+                  ],
+                },
+                games: [
+                  { teamOneScore: 11, teamTwoScore: 7 },
+                  { teamOneScore: 11, teamTwoScore: 9 },
+                ],
+                played: true,
+                needsReview: false,
+                reviewReasons: [],
+              },
+            ],
+          },
+        }),
+      });
+    });
+
+    await page.route('**/api/chatbot/whiteboard/log', async (route) => {
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          logged: [{ id: 999, teamOneGamesWon: 2, teamTwoGamesWon: 0, gameCount: 2 }],
+          date: '2026-10-23',
+        }),
+      });
+    });
+
+    await page.getByRole('navigation', { name: 'Main Navigation' }).getByRole('button', { name: /Coach AI/i }).click();
+    await expect(page.getByRole('button', { name: /Log today's matches/i })).toBeVisible();
+
+    const fileInput = page.getByTestId('whiteboard-file-input');
+    await fileInput.setInputFiles({
+      name: 'whiteboard.jpg',
+      mimeType: 'image/jpeg',
+      buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]),
+    });
+
+    await expect(page.getByText('Whiteboard matches — please check before logging')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Confirm & log 1 match for 2026-10-23/i })).toBeVisible();
+
+    await page.getByRole('button', { name: /Confirm & log 1 match for 2026-10-23/i }).click();
+    await expect(page.getByText(/Logged 1 match for 2026-10-23/i)).toBeVisible();
+  });
+
+  test('keeps the date picker within the Record Match modal bounds on mobile', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto('/');
+
+    await page.getByRole('navigation', { name: 'Main Navigation' }).getByRole('button', { name: /Log Match/i }).click();
+
+    const modal = page.locator('.fixed.inset-0 > .bg-white');
+    await expect(modal.getByRole('heading', { name: 'Record Match' })).toBeVisible();
+    await modal.getByRole('tab', { name: /Manual Entry/i }).click();
+
+    const dateInput = modal.locator('#match-date');
+    await expect(dateInput).toBeVisible();
+
+    const modalBox = await modal.boundingBox();
+    const dateBox = await dateInput.boundingBox();
+    expect(modalBox).not.toBeNull();
+    expect(dateBox).not.toBeNull();
+    if (modalBox && dateBox) {
+      expect(dateBox.x).toBeGreaterThanOrEqual(modalBox.x);
+      expect(dateBox.x + dateBox.width).toBeLessThanOrEqual(modalBox.x + modalBox.width);
+    }
   });
 });

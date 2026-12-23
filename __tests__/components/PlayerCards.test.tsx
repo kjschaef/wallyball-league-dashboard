@@ -5,6 +5,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PlayerCards } from '@/app/components/PlayerCards';
 import { AdminProvider } from '@/app/components/AdminProvider';
 
+jest.mock('@/app/components/ChatBot', () => ({
+  ChatBot: () => null,
+}));
+
 describe('PlayerCards', () => {
   let queryClient: QueryClient;
 
@@ -55,6 +59,24 @@ describe('PlayerCards', () => {
     });
   });
 
+  it('hides edit, mark inactive, and delete controls when not admin', async () => {
+    await act(async () => {
+      render(
+        <QueryClientProvider client={queryClient}>
+          <AdminProvider>
+            <PlayerCards />
+          </AdminProvider>
+        </QueryClientProvider>
+      );
+    });
+
+    expect(await screen.findByText('Active Alice')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /edit player/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /mark player inactive/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /delete player/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Dossier/i })).toBeInTheDocument();
+  });
+
   it('renders active players and keeps inactive players collapsed by default', async () => {
     await act(async () => {
       render(
@@ -66,18 +88,12 @@ describe('PlayerCards', () => {
       );
     });
 
-    // Active player card should be visible
     expect(await screen.findByText('Active Alice')).toBeInTheDocument();
-
-    // Inactive player card should NOT be visible initially
     expect(screen.queryByText('Inactive Bob')).not.toBeInTheDocument();
 
-    // Collapsible toggle for Inactive Players should be rendered
     const inactiveToggle = screen.getByRole('button', { name: /Inactive Players/i });
-    expect(inactiveToggle).toBeInTheDocument();
     expect(inactiveToggle).toHaveAttribute('aria-expanded', 'false');
 
-    // Click to expand inactive players
     await act(async () => {
       fireEvent.click(inactiveToggle);
     });
@@ -85,7 +101,6 @@ describe('PlayerCards', () => {
     expect(inactiveToggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Inactive Bob')).toBeInTheDocument();
 
-    // Click again to collapse
     await act(async () => {
       fireEvent.click(inactiveToggle);
     });
@@ -105,11 +120,10 @@ describe('PlayerCards', () => {
       );
     });
 
-    // Alice has 15 total games (< 25) -> Provisional
     expect(await screen.findByText('Provisional')).toBeInTheDocument();
   });
 
-  it('renders mark inactive button on active players with match history and no delete button', async () => {
+  it('renders mark inactive button on active players with match history when admin', async () => {
     global.fetch = jest.fn().mockImplementation((url: RequestInfo) => {
       const requestUrl = String(url);
       if (requestUrl === '/api/player-stats') {
@@ -155,11 +169,8 @@ describe('PlayerCards', () => {
     });
 
     expect(await screen.findByText('Active Alice')).toBeInTheDocument();
-
-    // Delete button should NOT be present on active player with games
     expect(screen.queryByRole('button', { name: /delete player/i })).not.toBeInTheDocument();
 
-    // Mark inactive button SHOULD be present
     const markInactiveBtn = screen.getByRole('button', { name: /mark player inactive/i });
     expect(markInactiveBtn).toBeInTheDocument();
 
@@ -176,7 +187,7 @@ describe('PlayerCards', () => {
     );
   });
 
-  it('displays delete button and confirmation dialog only for players with 0 games', async () => {
+  it('displays delete button and confirmation dialog only for players with 0 games when admin', async () => {
     global.fetch = jest.fn().mockImplementation((url: RequestInfo) => {
       const requestUrl = String(url);
       if (requestUrl === '/api/player-stats') {
@@ -216,10 +227,7 @@ describe('PlayerCards', () => {
     });
 
     expect(await screen.findByText('Zero Game Zack')).toBeInTheDocument();
-
     const deleteBtn = screen.getByRole('button', { name: /delete player/i });
-    expect(deleteBtn).toBeInTheDocument();
-
     await act(async () => {
       fireEvent.click(deleteBtn);
     });
@@ -229,8 +237,7 @@ describe('PlayerCards', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders manually inactive players with badge and allows marking them active', async () => {
-    // Override fetch to include a manually inactive player
+  it('renders manually inactive players with badge and allows marking them active when admin', async () => {
     global.fetch = jest.fn().mockImplementation((url: RequestInfo) => {
       const requestUrl = String(url);
       if (requestUrl === '/api/player-stats') {
@@ -254,7 +261,7 @@ describe('PlayerCards', () => {
               record: { wins: 3, losses: 3, totalGames: 6 },
               winPercentage: 50.0,
               totalPlayingTime: 6,
-              lastGameDate: new Date().toISOString(), // recent game but manually marked inactive!
+              lastGameDate: new Date().toISOString(),
               isActive: false,
             },
           ],
@@ -285,7 +292,6 @@ describe('PlayerCards', () => {
       );
     });
 
-    // Expand Inactive Players
     const inactiveToggle = await screen.findByRole('button', { name: /Inactive Players/i });
     await act(async () => {
       fireEvent.click(inactiveToggle);
@@ -294,10 +300,7 @@ describe('PlayerCards', () => {
     expect(screen.getByText('Manual Inactive Charlie')).toBeInTheDocument();
     expect(screen.getByText('Manually Inactive')).toBeInTheDocument();
 
-    // Mark player active button should be present
     const markActiveBtn = screen.getByRole('button', { name: /mark player active/i });
-    expect(markActiveBtn).toBeInTheDocument();
-
     await act(async () => {
       fireEvent.click(markActiveBtn);
     });
@@ -388,7 +391,7 @@ describe('PlayerCards', () => {
     });
   });
 
-  it('omits phoneNumber on unauthenticated Edit submit so masked stored numbers are not wiped', async () => {
+  it('hides Edit controls when unauthenticated while showing the SMS badge without leaking phone numbers', async () => {
     global.fetch = jest.fn().mockImplementation((url: RequestInfo) => {
       const requestUrl = String(url);
       if (requestUrl === '/api/player-stats') {
@@ -408,12 +411,6 @@ describe('PlayerCards', () => {
               smsOptIn: true,
             },
           ],
-        } as Response);
-      }
-      if (requestUrl === '/api/players') {
-        return Promise.resolve({
-          ok: true,
-          json: async () => ({ id: 1, name: 'Active Alice Renamed' }),
         } as Response);
       }
       if (requestUrl === '/api/auth/check') {
@@ -436,21 +433,7 @@ describe('PlayerCards', () => {
     });
 
     expect(await screen.findByText('Active Alice')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /edit player/i }));
-
-    const nameInput = await screen.findByLabelText('Name');
-    fireEvent.change(nameInput, { target: { value: 'Active Alice Renamed' } });
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Update' }));
-    });
-
-    const putCall = (global.fetch as jest.Mock).mock.calls.find(
-      ([url, opts]) => url === '/api/players' && opts?.method === 'PUT'
-    );
-    expect(putCall).toBeDefined();
-    const sentBody = JSON.parse(putCall[1].body as string);
-    expect(sentBody).not.toHaveProperty('phoneNumber');
-    expect(sentBody.name).toBe('Active Alice Renamed');
+    expect(screen.getByLabelText('SMS Reminders Opted-In')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /edit player/i })).not.toBeInTheDocument();
   });
 });

@@ -1,7 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { getPlayerThreshold } from '../lib/playerFiltering';
+import { filterStandingsPlayers, isPlayerQualified } from '../lib/playerFiltering';
+import { formatMonthShort } from '../../lib/seasons';
+import { MINIMUM_GAMES_THRESHOLD } from '../lib/constants';
+import type { StandingsQualification } from '../lib/types';
 
 interface WinPercentageRankingsProps {
   season?: string;
@@ -54,6 +57,7 @@ export function WinPercentageRankings({ season, showAllPlayers = false }: WinPer
     elo: number;
     isProvisional: boolean;
     careerGames: number;
+    qualification?: StandingsQualification;
   }>>([]);
   const [loading, setLoading] = useState(true);
   const [recentMatchPlayers, setRecentMatchPlayers] = useState<string[]>([]);
@@ -112,6 +116,7 @@ export function WinPercentageRankings({ season, showAllPlayers = false }: WinPer
           elo: player.elo ?? 1500,
           isProvisional: player.isProvisional ?? true,
           careerGames: player.careerGames ?? player.record?.totalGames ?? 0,
+          qualification: player.qualification,
         }));
 
         setAllStats(mappedStats);
@@ -139,10 +144,12 @@ export function WinPercentageRankings({ season, showAllPlayers = false }: WinPer
   }
 
   // Filter and sort based on selected ranking metric
-  const threshold = getPlayerThreshold(allStats.map(s => ({ ...s, record: { totalGames: s.matches } })), showAllPlayers);
-  
-  const displayedRankings = [...allStats]
-    .filter(p => rankingMetric === 'elo' || p.matches >= threshold)
+  const statsWithRecord = allStats.map(s => ({
+    ...s,
+    record: { totalGames: s.matches },
+  }));
+  const filteredWinStats = filterStandingsPlayers(statsWithRecord, showAllPlayers).players;
+  const displayedRankings = (rankingMetric === 'elo' ? [...statsWithRecord] : [...filteredWinStats])
     .sort((a, b) => {
       if (rankingMetric === 'elo') {
         return b.elo - a.elo;
@@ -189,9 +196,23 @@ export function WinPercentageRankings({ season, showAllPlayers = false }: WinPer
             ? { borderColor: playerColor, borderWidth: '2px' }
             : {};
 
+          const qualifiedForWinRank = isPlayerQualified(player);
           const isProvisionalRank = rankingMetric === 'elo'
             ? player.isProvisional
-            : player.matches < 50;
+            : !qualifiedForWinRank;
+
+          const missingMonths = player.qualification?.missingMonths ?? [];
+          let winRankTooltip: string | undefined;
+          if (!qualifiedForWinRank) {
+            const reasons: string[] = [];
+            if (player.matches < MINIMUM_GAMES_THRESHOLD) {
+              reasons.push(`less than ${MINIMUM_GAMES_THRESHOLD} games played`);
+            }
+            if (player.qualification?.monthlyRequirementApplies && missingMonths.length > 0) {
+              reasons.push(`missed ${missingMonths.map(formatMonthShort).join(', ')}`);
+            }
+            winRankTooltip = `Provisional ranking (${reasons.join('; ')})`;
+          }
 
           return (
             <div
@@ -201,7 +222,7 @@ export function WinPercentageRankings({ season, showAllPlayers = false }: WinPer
               title={
                 rankingMetric === 'elo'
                   ? (player.isProvisional ? 'Provisional rating (less than 25 career games played)' : undefined)
-                  : (player.matches < 50 ? 'Provisional ranking (less than 50 games played)' : undefined)
+                  : winRankTooltip
               }
             >
               <div className="flex items-center justify-between gap-2">

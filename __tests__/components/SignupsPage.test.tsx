@@ -3,12 +3,17 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import '@testing-library/jest-dom';
 import SignupsPage from '@/app/signups/page';
 
+jest.mock('@/app/components/ChatBot', () => ({
+  ChatBot: () => null,
+}));
+
 describe('SignupsPage', () => {
   const alertMock = jest.fn();
   const confirmMock = jest.fn(() => true);
 
   beforeEach(() => {
     jest.clearAllMocks();
+    window.localStorage.clear();
     jest.useFakeTimers().setSystemTime(new Date('2026-01-11T18:30:00.000Z').getTime());
     window.alert = alertMock;
     window.confirm = confirmMock;
@@ -105,6 +110,8 @@ describe('SignupsPage', () => {
       expect(screen.queryByText('Tuesday, January 20th')).not.toBeInTheDocument();
     });
     expect(screen.getByText('Thursday, January 22nd')).toBeInTheDocument();
+    expect(screen.getByTestId('upcoming-game-time-2026-01-19')).toHaveTextContent('6:30–8:00 AM');
+    expect(screen.getByTestId('upcoming-game-time-2026-01-22')).toHaveTextContent('6:30–8:00 AM');
 
     // Verify select is loaded
     const combobox = await screen.findByRole('combobox');
@@ -136,8 +143,10 @@ describe('SignupsPage', () => {
     const removePlayerButtons = await screen.findAllByTitle('Remove player');
     expect(removePlayerButtons).toHaveLength(1);
 
-    // Use findByText for assertion to ensure it's fully rendered
-    expect(await screen.findByText('1.')).toBeInTheDocument();
+    // Both court sheets render slot label '1.' and Bob has a remove button on his slot
+    const firstSlotLabels = await screen.findAllByText('1.');
+    expect(firstSlotLabels.length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('button', { name: 'Remove Bob' })).toBeInTheDocument();
   });
 
   it('renders unavailable players with remove controls', async () => {
@@ -532,6 +541,240 @@ describe('SignupsPage', () => {
 
     // Button should revert to "Out This Week"
     expect(screen.getByRole('button', { name: 'Out This Week' })).toBeInTheDocument();
+  });
+
+  it('renders custom per-day game times on upcoming cards and Current Week cards', async () => {
+    (global.fetch as jest.Mock).mockImplementation((url: RequestInfo) => {
+      const requestUrl = String(url);
+      if (requestUrl === '/api/settings') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            signupOpenDayOfWeek: 0,
+            signupOpenTime: '12:00',
+            signupCloseDayOfWeek: 0,
+            signupCloseTime: '16:00',
+            availableDays: ['Monday', 'Thursday'],
+            dayGameTimes: {
+              Monday: { startTime: '06:30', endTime: '08:00' },
+              Wednesday: { startTime: '12:00', endTime: '13:30' },
+              Thursday: { startTime: '07:00', endTime: '08:30' },
+            },
+          }),
+        } as Response);
+      }
+      if (requestUrl === '/api/players') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => [
+            { id: 1, name: 'Alice' },
+            { id: 2, name: 'Bob' },
+          ],
+        } as Response);
+      }
+      if (requestUrl === '/api/signups') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => [
+            { id: 1, player_id: 1, name: 'Alice', date: '2026-01-14', status: 'registered', created_at: '2026-01-10T00:00:00.000Z' }, // Wednesday current week
+            { id: 2, player_id: 2, name: 'Bob', date: '2026-01-19', status: 'registered', created_at: '2026-01-10T00:00:00.000Z' }, // Monday upcoming
+          ],
+        } as Response);
+      }
+      if (requestUrl === '/api/signups?unavailable=1') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => [],
+        } as Response);
+      }
+      return Promise.resolve({ ok: false, status: 404, json: async () => ({}) } as Response);
+    });
+
+    await act(async () => {
+      render(<SignupsPage />);
+    });
+
+    expect(await screen.findByTestId('upcoming-game-time-2026-01-19')).toHaveTextContent('6:30–8:00 AM');
+    expect(screen.getByTestId('upcoming-game-time-2026-01-22')).toHaveTextContent('7:00–8:30 AM');
+    expect(screen.getByTestId('current-week-game-time-2026-01-14')).toHaveTextContent('12:00–1:30 PM');
+  });
+
+  it('exports per-day times when days differ and shared header time when days match a custom time', async () => {
+    const writeTextMock = jest.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, {
+      clipboard: {
+        writeText: writeTextMock,
+      },
+    });
+
+    let useUniformCustomTime = false;
+    (global.fetch as jest.Mock).mockImplementation((url: RequestInfo) => {
+      const requestUrl = String(url);
+      if (requestUrl === '/api/settings') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            signupOpenDayOfWeek: 0,
+            signupOpenTime: '12:00',
+            signupCloseDayOfWeek: 0,
+            signupCloseTime: '16:00',
+            availableDays: ['Monday', 'Thursday'],
+            dayGameTimes: useUniformCustomTime
+              ? {
+                  Monday: { startTime: '07:00', endTime: '08:30' },
+                  Thursday: { startTime: '07:00', endTime: '08:30' },
+                }
+              : {
+                  Monday: { startTime: '06:30', endTime: '08:00' },
+                  Thursday: { startTime: '07:00', endTime: '08:30' },
+                },
+          }),
+        } as Response);
+      }
+      if (requestUrl === '/api/players') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => [
+            { id: 1, name: 'Alice' },
+          ],
+        } as Response);
+      }
+      if (requestUrl === '/api/signups') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => [],
+        } as Response);
+      }
+      if (requestUrl === '/api/signups?unavailable=1') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => [],
+        } as Response);
+      }
+      return Promise.resolve({ ok: false, status: 404, json: async () => ({}) } as Response);
+    });
+
+    let unmount: () => void;
+    await act(async () => {
+      ({ unmount } = render(<SignupsPage />));
+    });
+
+    const exportBtn = await screen.findByRole('button', { name: 'Export' });
+    await act(async () => {
+      fireEvent.click(exportBtn);
+    });
+
+    expect(writeTextMock).toHaveBeenCalledWith(expect.stringContaining('Week of January 19\n\n'));
+    expect(writeTextMock).toHaveBeenCalledWith(expect.stringContaining('Monday (6:30-8:00 am) - OPEN'));
+    expect(writeTextMock).toHaveBeenCalledWith(expect.stringContaining('Thursday (7:00-8:30 am) - OPEN'));
+
+    unmount!();
+    writeTextMock.mockClear();
+    useUniformCustomTime = true;
+
+    await act(async () => {
+      render(<SignupsPage />);
+    });
+
+    const uniformExportBtn = await screen.findByRole('button', { name: 'Export' });
+    await act(async () => {
+      fireEvent.click(uniformExportBtn);
+    });
+
+    expect(writeTextMock).toHaveBeenCalledWith(expect.stringContaining('Week of January 19 // 7:00-8:30 am'));
+    expect(writeTextMock).toHaveBeenCalledWith(expect.stringContaining('Monday - OPEN'));
+    expect(writeTextMock).toHaveBeenCalledWith(expect.stringContaining('Thursday - OPEN'));
+  });
+
+  it('renders 3v3 court sheet, persists selected player in localStorage, and offers 1-tap Leave Spot', async () => {
+    window.localStorage.setItem('cfa_wallyball_player_id', '2');
+
+    await act(async () => {
+      render(<SignupsPage />);
+    });
+
+    expect(await screen.findAllByText('3v3 Court Sheet')).toHaveLength(2);
+    expect(screen.getAllByText('Open Slot').length).toBeGreaterThanOrEqual(5);
+
+    const combobox = await screen.findByRole('combobox');
+    expect(combobox).toHaveValue('2');
+    expect(screen.getByText('Remembered on this device')).toBeInTheDocument();
+    expect(screen.getByText('You')).toBeInTheDocument();
+
+    const leaveButton = await screen.findByRole('button', { name: 'Leave Spot' });
+    await act(async () => {
+      fireEvent.click(leaveButton);
+    });
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        '/api/signups',
+        expect.objectContaining({
+          method: 'DELETE',
+          body: JSON.stringify({ id: 1 }),
+        })
+      );
+    });
+    expect(confirmMock).not.toHaveBeenCalled();
+
+    // Changing selection updates localStorage
+    await act(async () => {
+      fireEvent.change(combobox, { target: { value: '1' } });
+    });
+    expect(window.localStorage.getItem('cfa_wallyball_player_id')).toBe('1');
+  });
+
+  it('opens a styled AlertDialog instead of window.confirm when removing another player or unavailable entry', async () => {
+    await act(async () => {
+      render(<SignupsPage />);
+    });
+
+    const removeBobButton = await screen.findByRole('button', { name: 'Remove Bob' });
+    await act(async () => {
+      fireEvent.click(removeBobButton);
+    });
+
+    expect(confirmMock).not.toHaveBeenCalled();
+    expect(await screen.findByRole('heading', { name: 'Remove Player Signup' })).toBeInTheDocument();
+
+    const confirmRemoveBtn = screen.getByRole('button', { name: 'Remove' });
+    await act(async () => {
+      fireEvent.click(confirmRemoveBtn);
+    });
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        '/api/signups',
+        expect.objectContaining({
+          method: 'DELETE',
+          body: JSON.stringify({ id: 1 }),
+        })
+      );
+    });
+
+    // Removing unavailable entry also uses AlertDialog
+    const removeAliceBtn = await screen.findByRole('button', { name: 'Remove Alice from unavailable list' });
+    await act(async () => {
+      fireEvent.click(removeAliceBtn);
+    });
+
+    expect(confirmMock).not.toHaveBeenCalled();
+    expect(await screen.findByRole('heading', { name: 'Remove Unavailable Player' })).toBeInTheDocument();
+  });
+
+  it('renders matte charcoal digital flip-clock countdown when signups are closed', async () => {
+    // Move clock past Sunday 4:00 PM EST (21:00 UTC) so signups are closed
+    jest.setSystemTime(new Date('2026-01-12T15:00:00.000Z').getTime());
+
+    await act(async () => {
+      render(<SignupsPage />);
+    });
+
+    expect(await screen.findByText("Next Week's Signups Open In")).toBeInTheDocument();
+    expect(screen.getByText('Days')).toBeInTheDocument();
+    expect(screen.getByText('Hours')).toBeInTheDocument();
+    expect(screen.getByText('Minutes')).toBeInTheDocument();
+    expect(screen.getByText('Seconds')).toBeInTheDocument();
   });
 });
 

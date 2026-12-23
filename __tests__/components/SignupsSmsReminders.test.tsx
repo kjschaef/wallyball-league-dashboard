@@ -4,6 +4,10 @@ import '@testing-library/jest-dom';
 import SignupsPage from '@/app/signups/page';
 import { AdminProvider } from '@/app/components/AdminProvider';
 
+jest.mock('@/app/components/ChatBot', () => ({
+  ChatBot: () => null,
+}));
+
 describe('SignupsPage SMS Reminders control', () => {
   beforeEach(() => {
     jest.clearAllMocks();

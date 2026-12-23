@@ -2,8 +2,17 @@
 
 import { useState, useEffect } from 'react';
 import { format } from 'date-fns';
+import { Copy, Check } from 'lucide-react';
 import { useAdmin } from '../components/AdminProvider';
-import { Trash2, Plus, Clock, Copy, Check } from 'lucide-react';
+import { useAppActions } from '../components/AppActionsProvider';
+import { SignupDayCard, type SignupDayItem } from '../components/SignupDayCard';
+import {
+  SignupsStatusPanels,
+  SignupCountdownCard,
+  CurrentWeekSignupsSection,
+  SignupRemovalDialog,
+  type PendingRemoval,
+} from '../components/SignupsStatusPanels';
 import {
   getCurrentWeekDates,
   getEasternWallTimeNow,
@@ -12,29 +21,16 @@ import {
   formatSignupExport,
   type SignupSettings,
 } from '../lib/signups';
-import {
-  CurrentWeekSignupsSection,
-  SignupCountdownCard,
-  SignupsStatusPanels,
-} from '../components/SignupsStatusPanels';
+
+const PLAYER_STORAGE_KEY = 'cfa_wallyball_player_id';
 
 interface Player {
   id: number;
   name: string;
   lastGameDate?: string | null;
-  isActive?: boolean | null;
-  deletedAt?: string | null;
-  smsOptIn?: boolean | null;
   matches?: Array<{ date: string }>;
-}
-
-interface Signup {
-  id: number;
-  player_id: number;
-  name: string;
-  date: string;
-  status: 'registered' | 'waitlisted';
-  created_at: string;
+  smsOptIn?: boolean | null;
+  sms_opt_in?: boolean | null;
 }
 
 interface UnavailablePlayer {
@@ -51,25 +47,28 @@ export default function SignupsPage() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [now, setNow] = useState<Date | null>(null);
   const [players, setPlayers] = useState<Player[]>([]);
-  const [signups, setSignups] = useState<Signup[]>([]);
+  const [signups, setSignups] = useState<SignupDayItem[]>([]);
   const [unavailablePlayers, setUnavailablePlayers] = useState<UnavailablePlayer[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [hasPlayerLoadError, setHasPlayerLoadError] = useState(false);
 
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>('');
-  const { requireAdmin } = useAdmin();
-  const [copied, setCopied] = useState(false);
+  const [pendingRemoval, setPendingRemoval] = useState<PendingRemoval | null>(null);
   const [isSendingReminders, setIsSendingReminders] = useState(false);
   const [reminderFeedback, setReminderFeedback] = useState<{
     tone: 'success' | 'error';
     message: string;
   } | null>(null);
+  const { requireAdmin } = useAdmin();
+  const { showToast } = useAppActions();
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     setNow(getEasternWallTimeNow());
     const interval = setInterval(() => setNow(getEasternWallTimeNow()), 1000);
     fetchData();
     return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const fetchData = async () => {
@@ -82,8 +81,18 @@ export default function SignupsPage() {
       ]);
       if (settingsRes.ok) setSettings(await settingsRes.json());
       if (playersRes.ok) {
-        setPlayers(await playersRes.json());
+        const loadedPlayers: Player[] = await playersRes.json();
+        setPlayers(loadedPlayers);
         setHasPlayerLoadError(false);
+
+        try {
+          const savedId = window.localStorage.getItem(PLAYER_STORAGE_KEY);
+          if (savedId && loadedPlayers.some((p) => String(p.id) === savedId)) {
+            setSelectedPlayerId((prev) => prev || savedId);
+          }
+        } catch {
+          // Ignore storage errors (e.g. private browsing)
+        }
       } else {
         setHasPlayerLoadError(true);
       }
@@ -97,40 +106,114 @@ export default function SignupsPage() {
     }
   };
 
+  const handlePlayerChange = (newPlayerId: string) => {
+    setSelectedPlayerId(newPlayerId);
+    try {
+      if (newPlayerId) {
+        window.localStorage.setItem(PLAYER_STORAGE_KEY, newPlayerId);
+      } else {
+        window.localStorage.removeItem(PLAYER_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const runWithAdminRetry = async (
+    action: () => Promise<void>,
+    fallbackErrorMessage: string
+  ) => {
+    try {
+      await action();
+    } catch (error: unknown) {
+      if (error instanceof Error && error.message === 'UNAUTHORIZED') {
+        await requireAdmin(action);
+        return;
+      }
+      showToast(error instanceof Error ? error.message : fallbackErrorMessage, 'error');
+    }
+  };
+
   const handleSignup = async (date: string) => {
-    if (!selectedPlayerId) return alert('Please select a player first');
+    if (!selectedPlayerId) {
+      showToast('Please select a player first', 'error');
+      return;
+    }
     const submit = async () => {
       const res = await fetch('/api/signups', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ playerId: parseInt(selectedPlayerId), date }),
+        body: JSON.stringify({ playerId: parseInt(selectedPlayerId, 10), date }),
       });
-      if (res.status === 401 || res.status === 403) {
-        throw new Error('UNAUTHORIZED');
-      }
+      if (res.status === 401 || res.status === 403) throw new Error('UNAUTHORIZED');
       if (res.ok) {
         const playerIdNum = parseInt(selectedPlayerId, 10);
         setUnavailablePlayers((prev) => prev.filter((p) => p.player_id !== playerIdNum));
         await fetchData();
+        const selectedName = players.find((p) => p.id === playerIdNum)?.name ?? 'Player';
+        showToast(`Signed up ${selectedName}`, 'success');
       } else {
         const data = await res.json();
         throw new Error(data.error || 'Failed to sign up');
       }
     };
-    try {
-      await submit();
-    } catch (error: any) {
-      if (error.message === 'UNAUTHORIZED') {
-        await requireAdmin(submit);
-        return;
+    await runWithAdminRetry(submit, 'Failed to sign up');
+  };
+
+  const performDeleteSignup = async (signupId: number, successLabel = 'Player removed') => {
+    const submit = async () => {
+      const res = await fetch('/api/signups', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: signupId }),
+      });
+      if (res.status === 401 || res.status === 403) throw new Error('UNAUTHORIZED');
+      if (res.ok) {
+        await fetchData();
+        showToast(successLabel, 'success');
+      } else {
+        const data = await res.json();
+        throw new Error(data.error || 'Failed to remove player');
       }
-      alert(error.message);
+    };
+    await runWithAdminRetry(submit, 'Failed to remove player');
+  };
+
+  const performRemoveUnavailable = async (entryId: number) => {
+    const submit = async () => {
+      const res = await fetch('/api/signups', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: entryId, unavailable: true }),
+      });
+      if (res.status === 401 || res.status === 403) throw new Error('UNAUTHORIZED');
+      if (res.ok) {
+        await fetchData();
+        showToast('Removed from unavailable list', 'success');
+      } else {
+        const data = await res.json();
+        throw new Error(data.error || 'Failed to remove unavailable player');
+      }
+    };
+    await runWithAdminRetry(submit, 'Failed to remove unavailable player');
+  };
+
+  const handleConfirmRemoval = async () => {
+    if (!pendingRemoval) return;
+    const removal = pendingRemoval;
+    setPendingRemoval(null);
+    if (removal.type === 'signup') {
+      await performDeleteSignup(removal.id, `Removed ${removal.name}`);
+    } else {
+      await performRemoveUnavailable(removal.id);
     }
   };
 
   const handleMarkUnavailable = async () => {
-    if (!selectedPlayerId) return alert('Please select a player first');
-
+    if (!selectedPlayerId) {
+      showToast('Please select a player first', 'error');
+      return;
+    }
     const selectedId = parseInt(selectedPlayerId, 10);
     const existingUnavailable = unavailablePlayers.find((entry) => entry.player_id === selectedId);
 
@@ -146,103 +229,34 @@ export default function SignupsPage() {
 
     if (res.ok) {
       await fetchData();
+      showToast(existingUnavailable ? 'Marked back in for this week' : 'Marked out for this week', 'success');
       return;
     }
 
     const data = await res.json();
-    alert(data.error || 'Failed to update unavailable status');
-  };
-
-  const handleDelete = async (signupId: number) => {
-    if (!confirm('Are you sure you want to remove this player?')) return;
-    const submit = async () => {
-      const res = await fetch('/api/signups', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: signupId }),
-      });
-      if (res.status === 401 || res.status === 403) {
-        throw new Error('UNAUTHORIZED');
-      }
-      if (res.ok) {
-        await fetchData();
-      } else {
-        const data = await res.json();
-        throw new Error(data.error || 'Failed to remove player');
-      }
-    };
-    try {
-      await submit();
-    } catch (error: any) {
-      if (error.message === 'UNAUTHORIZED') {
-        await requireAdmin(submit);
-        return;
-      }
-      alert(error.message);
-    }
-  };
-
-  const handleRemoveUnavailable = async (entryId: number) => {
-    if (!confirm('Are you sure you want to remove this unavailable player?')) return;
-
-    const submit = async () => {
-      const res = await fetch('/api/signups', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: entryId, unavailable: true }),
-      });
-      if (res.status === 401 || res.status === 403) {
-        throw new Error('UNAUTHORIZED');
-      }
-      if (res.ok) {
-        await fetchData();
-      } else {
-        const data = await res.json();
-        throw new Error(data.error || 'Failed to remove unavailable player');
-      }
-    };
-    try {
-      await submit();
-    } catch (error: any) {
-      if (error.message === 'UNAUTHORIZED') {
-        await requireAdmin(submit);
-        return;
-      }
-      alert(error.message);
-    }
+    showToast(data.error || 'Failed to update unavailable status', 'error');
   };
 
   const handleSendSmsReminders = async () => {
     setReminderFeedback(null);
-    setIsSendingReminders(true);
-
     const submit = async () => {
-      const res = await fetch('/api/notifications/reminders?manual=true', {
-        method: 'POST',
-      });
-      if (res.status === 401 || res.status === 403) {
-        throw new Error('UNAUTHORIZED');
-      }
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to send SMS reminders');
-      }
-
-      if (data.status === 'skipped') {
-        setReminderFeedback({
-          tone: 'error',
-          message: data.reason || 'Reminders were skipped.',
-        });
-      } else if (typeof data.sentCount === 'number' && data.sentCount > 0) {
-        setReminderFeedback({
-          tone: 'success',
-          message: `Sent SMS reminders to ${data.sentCount} player${data.sentCount === 1 ? '' : 's'}.`,
-        });
-      } else {
-        setReminderFeedback({
-          tone: 'success',
-          message: data.message || 'No opted-in active players waiting for reminders.',
-        });
+      setIsSendingReminders(true);
+      try {
+        const res = await fetch('/api/notifications/reminders?manual=true', { method: 'POST' });
+        if (res.status === 401) throw new Error('UNAUTHORIZED');
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Failed to send SMS reminders');
+        }
+        const sentCount = Number(data.sentCount ?? 0);
+        const msg =
+          sentCount > 0
+            ? `Sent SMS reminders to ${sentCount} player${sentCount === 1 ? '' : 's'}.`
+            : data.message || data.reason || 'No SMS reminders were sent.';
+        setReminderFeedback({ tone: 'success', message: msg });
+        showToast(msg, 'success');
+      } finally {
+        setIsSendingReminders(false);
       }
     };
 
@@ -250,27 +264,27 @@ export default function SignupsPage() {
       await submit();
     } catch (error: unknown) {
       if (error instanceof Error && error.message === 'UNAUTHORIZED') {
-        try {
-          await requireAdmin(submit);
-        } catch (retryError: unknown) {
-          setReminderFeedback({
-            tone: 'error',
-            message:
-              retryError instanceof Error ? retryError.message : 'Failed to send SMS reminders',
-          });
-        }
+        await requireAdmin(submit);
         return;
       }
-      setReminderFeedback({
-        tone: 'error',
-        message: error instanceof Error ? error.message : 'Failed to send SMS reminders',
-      });
-    } finally {
-      setIsSendingReminders(false);
+      const msg = error instanceof Error ? error.message : 'Failed to send SMS reminders';
+      setReminderFeedback({ tone: 'error', message: msg });
+      showToast(msg, 'error');
     }
   };
 
-  if (isLoading) return <div className="p-8 text-center text-gray-500">Loading signups...</div>;
+  if (isLoading) {
+    return (
+      <div className="space-y-5">
+        <div className="h-10 w-56 bg-[#F1ECE1] rounded animate-pulse" />
+        <div className="h-16 varsity-card animate-pulse" />
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="h-64 varsity-card animate-pulse" />
+          <div className="h-64 varsity-card animate-pulse" />
+        </div>
+      </div>
+    );
+  }
 
   const state = settings && now ? getSignupCycleState(now, settings) : null;
   const { isOpen, closeDateTime, nextOpenDateTime, signupWeekSunday, currentWeekSunday } = state ?? {
@@ -286,8 +300,10 @@ export default function SignupsPage() {
   const unavailableThisWeek = signupWeekStart
     ? unavailablePlayers.filter((player) => player.week_start === signupWeekStart)
     : [];
-  const selectedPlayerUnavailable = selectedPlayerId
-    ? unavailableThisWeek.some((player) => player.player_id === parseInt(selectedPlayerId, 10))
+  const selectedIdNum = selectedPlayerId ? parseInt(selectedPlayerId, 10) : null;
+  const selectedPlayer = selectedIdNum !== null ? players.find((p) => p.id === selectedIdNum) : null;
+  const selectedPlayerUnavailable = selectedIdNum !== null
+    ? unavailableThisWeek.some((player) => player.player_id === selectedIdNum)
     : false;
 
   const allPlayerMatches = players.flatMap((p) => p.matches ?? []);
@@ -324,8 +340,7 @@ export default function SignupsPage() {
       if (!hasSignups) {
         const matchPlayers = players.filter((p) =>
           p.matches?.some((m) => {
-            const mDate =
-              m.date.length >= 10 ? m.date.slice(0, 10) : format(new Date(m.date), 'yyyy-MM-dd');
+            const mDate = m.date.length >= 10 ? m.date.slice(0, 10) : format(new Date(m.date), 'yyyy-MM-dd');
             return mDate === d;
           })
         );
@@ -348,193 +363,151 @@ export default function SignupsPage() {
       signups: exportSignups,
       unavailablePlayers,
       players,
+      dayGameTimes: settings?.dayGameTimes,
     });
 
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
+      showToast('Copied weekly signup roster to clipboard', 'success');
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      alert('Failed to copy text');
+      showToast('Failed to copy text', 'error');
     }
   };
 
+  const daysGridClass =
+    upcomingDates.length === 1
+      ? 'grid grid-cols-1 max-w-xl'
+      : upcomingDates.length === 2
+        ? 'grid grid-cols-1 md:grid-cols-2 gap-5'
+        : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5';
+
   return (
-    <div className="max-w-4xl mx-auto p-6 space-y-8">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="border-b border-gray-200 pb-4 flex flex-col sm:flex-row justify-between sm:items-end gap-4">
+      <div className="pb-4 border-b-2 border-[#191D23] flex flex-col sm:flex-row justify-between sm:items-end gap-3">
         <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold text-gray-800">Weekly Signups</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-[#191D23]">
+              Weekly Signups
+            </h1>
             <button
+              type="button"
               onClick={() =>
                 handleExport(
                   isOpen && signupWeekSunday ? signupWeekSunday : currentWeekSunday,
                   isOpen && upcomingDates.length > 0 ? upcomingDates : currentWeekDates
                 )
               }
-              className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded border border-slate-200 transition-colors"
+              className="varsity-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#191D23] bg-white hover:bg-[#F1ECE1] rounded-md cursor-pointer"
               title="Copy to clipboard"
             >
-              {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
-              {copied ? <span className="text-emerald-700">Copied!</span> : <span>Export</span>}
+              {copied ? <Check className="w-3.5 h-3.5 text-[#15803D]" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied ? <span className="text-[#15803D]">Copied!</span> : <span>Export</span>}
             </button>
           </div>
-          <p className="text-gray-500 mt-1">
+          <p className="text-xs sm:text-sm text-[#525866] mt-1">
             {isOpen
-              ? 'Opt in to play for the upcoming week. Max 6 players per day.'
+              ? 'Opt in for the upcoming week on the 3v3 court sheet. Max 6 players per day.'
               : 'Signups are currently closed.'}
           </p>
         </div>
-        {isOpen && (
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
-            <select
-              value={selectedPlayerId}
-              onChange={(e) => setSelectedPlayerId(e.target.value)}
-              className="p-2 border rounded-md focus:ring-2 focus:ring-blue-500 w-full sm:w-48"
-            >
-              <option value="">
-                {hasPlayerLoadError ? 'Error loading players' : '-- Who are you? --'}
-              </option>
-              {[...players]
-                .sort((a, b) => a.name.localeCompare(b.name))
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-            </select>
-            <button
-              onClick={handleMarkUnavailable}
-              disabled={!selectedPlayerId}
-              className={`px-3 py-2 rounded-md text-sm font-medium transition-colors ${
-                selectedPlayerUnavailable
-                  ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
-                  : 'bg-blue-600 text-white hover:bg-blue-700'
-              } disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto`}
-            >
-              {selectedPlayerUnavailable ? "I'm Back In" : 'Out This Week'}
-            </button>
-          </div>
-        )}
       </div>
 
       {hasPlayerLoadError && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+        <div className="rounded-[10px] border-[1.5px] border-red-700 bg-red-50 px-4 py-3 text-sm font-semibold text-red-900">
           Failed to load players. Please refresh the page to try again.
         </div>
       )}
 
-      {/* Main body */}
+      {/* OPEN STATE */}
       {isOpen ? (
-        <div className="space-y-6">
+        <div className="space-y-5">
+          {/* Identity Clipboard Bar */}
+          <div className="varsity-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <label
+                htmlFor="signup-player-select"
+                className="text-xs font-bold uppercase tracking-wider text-[#525866]"
+              >
+                Playing as
+              </label>
+              <select
+                id="signup-player-select"
+                value={selectedPlayerId}
+                onChange={(e) => handlePlayerChange(e.target.value)}
+                className="px-3 py-2 border-[1.5px] border-[#191D23] rounded-md text-sm font-bold bg-[#FAF7F2] text-[#191D23] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8] w-full sm:w-52"
+              >
+                <option value="">
+                  {hasPlayerLoadError ? 'Error loading players' : '-- Who are you? --'}
+                </option>
+                {[...players]
+                  .sort((a, b) => a.name.localeCompare(b.name))
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+              </select>
+              {selectedPlayer && (
+                <span className="text-xs text-[#525866]">Remembered on this device</span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleMarkUnavailable}
+              disabled={!selectedPlayerId}
+              className={`varsity-btn px-3.5 py-2 rounded-md text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                selectedPlayerUnavailable
+                  ? 'bg-[#DCFCE7] text-[#14532D] hover:bg-[#BBF7D0]'
+                  : 'bg-[#F1ECE1] text-[#191D23] hover:bg-[#E7E0D0]'
+              }`}
+            >
+              {selectedPlayerUnavailable ? "I'm Back In" : 'Out This Week'}
+            </button>
+          </div>
+
           <SignupCountdownCard mode="open" targetDate={closeDateTime} now={now} />
 
-          <SignupsStatusPanels
-            unavailableThisWeek={unavailableThisWeek}
-            noResponseThisWeek={noResponseThisWeek}
-            hasPlayerLoadError={hasPlayerLoadError}
-            onRemoveUnavailable={handleRemoveUnavailable}
-            onSendSmsReminders={handleSendSmsReminders}
-            isSendingReminders={isSendingReminders}
-            reminderFeedback={reminderFeedback}
-          />
-
+          {/* 3v3 Court Sheet Day Cards */}
           {upcomingDates.length === 0 ? (
-            <div className="text-center text-gray-500 py-8 bg-white rounded-lg border border-gray-200">
+            <div className="varsity-card text-center text-[#525866] py-10 px-4 text-sm">
               {!settings || settings.availableDays.length === 0
                 ? 'No available playing days configured. Ask an admin to check settings.'
                 : 'Signups are not currently open for any upcoming days.'}
             </div>
           ) : (
-            upcomingDates.map((dateStr) => {
-              const daySignups = signups.filter((s) => s.date === dateStr);
-              const registered = daySignups.filter((s) => s.status === 'registered');
-              const waitlisted = daySignups.filter((s) => s.status === 'waitlisted');
-              const isFull = registered.length >= 6;
-              const dateObj = new Date(dateStr + 'T12:00:00');
-
-              return (
-                <div
+            <div className={daysGridClass}>
+              {upcomingDates.map((dateStr) => (
+                <SignupDayCard
                   key={dateStr}
-                  className="bg-white rounded-lg border border-gray-200 overflow-hidden shadow-sm"
-                >
-                  <div className="bg-gray-50 p-4 border-b border-gray-200 flex justify-between items-center">
-                    <div>
-                      <h2 className="text-lg font-bold text-gray-800">
-                        {format(dateObj, 'EEEE, MMMM do')}
-                      </h2>
-                      <p className="text-sm text-gray-500">{registered.length}/6 spots filled</p>
-                    </div>
-                    <button
-                      onClick={() => handleSignup(dateStr)}
-                      className={`flex items-center gap-1 px-4 py-2 rounded-md font-medium transition-colors ${
-                        isFull
-                          ? 'bg-orange-100 text-orange-700 hover:bg-orange-200'
-                          : 'bg-blue-600 text-white hover:bg-blue-700'
-                      }`}
-                    >
-                      <Plus className="w-4 h-4" />
-                      {isFull ? 'Join Waitlist' : 'Sign Up'}
-                    </button>
-                  </div>
-
-                  <div className="p-0">
-                    {registered.length === 0 ? (
-                      <div className="p-4 text-center text-gray-400 italic">No one signed up yet</div>
-                    ) : (
-                      <ul className="divide-y divide-gray-100">
-                        {registered.map((signup, idx) => (
-                          <li
-                            key={signup.id}
-                            className="flex justify-between items-center p-3 hover:bg-gray-50 transition-colors"
-                          >
-                            <div className="flex items-center gap-3">
-                              <span className="text-gray-400 font-mono w-4">{idx + 1}.</span>
-                              <span className="font-medium text-gray-800">{signup.name}</span>
-                            </div>
-                            <button
-                              onClick={() => handleDelete(signup.id)}
-                              className="text-red-400 hover:text-red-600 p-2 rounded-md hover:bg-red-50"
-                              title="Remove player"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-
-                  {waitlisted.length > 0 && (
-                    <div className="bg-orange-50/50 p-3 border-t border-orange-100">
-                      <h3 className="text-xs font-semibold uppercase text-orange-800 mb-2 flex items-center gap-1">
-                        <Clock className="w-3 h-3" /> Waitlist
-                      </h3>
-                      <ul className="space-y-1">
-                        {waitlisted.map((signup, idx) => (
-                          <li
-                            key={signup.id}
-                            className="flex justify-between items-center text-sm text-gray-600 pl-2"
-                          >
-                            <span>
-                              {idx + 1}. {signup.name}
-                            </span>
-                            <button
-                              onClick={() => handleDelete(signup.id)}
-                              className="text-orange-400 hover:text-orange-600 p-1 rounded hover:bg-orange-100"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              );
-            })
+                  dateStr={dateStr}
+                  signups={signups.filter((s) => s.date === dateStr)}
+                  selectedIdNum={selectedIdNum}
+                  dayGameTimes={settings?.dayGameTimes}
+                  onSignup={(date) => void handleSignup(date)}
+                  onDeleteSignup={(id, label) => void performDeleteSignup(id, label)}
+                  onRequestRemoveSignup={(signup) =>
+                    setPendingRemoval({ type: 'signup', id: signup.id, name: signup.name })
+                  }
+                />
+              ))}
+            </div>
           )}
+
+          <SignupsStatusPanels
+            unavailableThisWeek={unavailableThisWeek}
+            noResponseThisWeek={noResponseThisWeek}
+            hasPlayerLoadError={hasPlayerLoadError}
+            onRemoveUnavailable={(entry) =>
+              setPendingRemoval({ type: 'unavailable', id: entry.id, name: entry.name })
+            }
+            onSendSmsReminders={() => void handleSendSmsReminders()}
+            isSendingReminders={isSendingReminders}
+            reminderFeedback={reminderFeedback}
+          />
         </div>
       ) : (
         nextOpenDateTime && (
@@ -547,7 +520,14 @@ export default function SignupsPage() {
         currentWeekSunday={currentWeekSunday}
         signups={signups}
         players={players}
-        onExport={handleExport}
+        dayGameTimes={settings?.dayGameTimes}
+        onExportCurrentWeek={() => handleExport(currentWeekSunday, currentWeekDates)}
+      />
+
+      <SignupRemovalDialog
+        pendingRemoval={pendingRemoval}
+        onCancel={() => setPendingRemoval(null)}
+        onConfirm={() => void handleConfirmRemoval()}
       />
     </div>
   );

@@ -43,12 +43,12 @@ test.describe('Signups Flow', () => {
       // as there may be multiple cards we use .first()
       const signUpButton = page.getByRole('button', { name: 'Sign Up' }).first();
       const waitlistButton = page.getByRole('button', { name: 'Join Waitlist' }).first();
-      // Only require them if the dates list isn't empty, so resolving the promise loosely
-      const hasCards = await page.locator('.bg-white.rounded-lg.border.border-gray-200').count() > 0;
+      const hasCards = await page.getByText('3v3 Court Sheet').count() > 0;
       if (hasCards) {
         const isSignUpVisible = await signUpButton.isVisible();
         const isWaitlistVisible = await waitlistButton.isVisible();
         expect(isSignUpVisible || isWaitlistVisible).toBe(true);
+        await expect(page.locator('[data-testid^="upcoming-game-time-"]').first()).toContainText(/\d{1,2}:\d{2}/);
       }
     }
   });
@@ -63,5 +63,69 @@ test.describe('Signups Flow', () => {
 
     await exportButton.click();
     await expect(page.getByText('Copied!')).toBeVisible();
+  });
+});
+
+test.describe('Signups Game Times', () => {
+  test('displays configured per-day game times on upcoming and current week cards', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-01-11T18:30:00.000Z') });
+
+    await page.route('**/api/settings', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          signupOpenDayOfWeek: 0,
+          signupOpenTime: '12:00',
+          signupCloseDayOfWeek: 0,
+          signupCloseTime: '16:00',
+          availableDays: ['Monday', 'Thursday'],
+          dayGameTimes: {
+            Monday: { startTime: '06:30', endTime: '08:00' },
+            Wednesday: { startTime: '12:00', endTime: '13:30' },
+            Thursday: { startTime: '07:00', endTime: '08:30' },
+          },
+        }),
+      });
+    });
+
+    await page.route('**/api/players', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          { id: 1, name: 'Alice' },
+          { id: 2, name: 'Bob' },
+        ]),
+      });
+    });
+
+    await page.route('**/api/signups?unavailable=1', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([]),
+      });
+    });
+
+    await page.route('**/api/signups', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          { id: 1, player_id: 1, name: 'Alice', date: '2026-01-14', status: 'registered', created_at: '2026-01-10T00:00:00.000Z' },
+          { id: 2, player_id: 2, name: 'Bob', date: '2026-01-19', status: 'registered', created_at: '2026-01-10T00:00:00.000Z' },
+        ]),
+      });
+    });
+
+    await page.goto('/signups');
+
+    await expect(page.getByRole('heading', { name: 'Monday, January 19th' })).toBeVisible();
+    await expect(page.getByTestId('upcoming-game-time-2026-01-19')).toHaveText('6:30–8:00 AM');
+    await expect(page.getByTestId('upcoming-game-time-2026-01-22')).toHaveText('7:00–8:30 AM');
+
+    await expect(page.getByRole('heading', { name: 'Current Week' })).toBeVisible();
+    await expect(page.getByTestId('current-week-game-time-2026-01-14')).toHaveText('12:00–1:30 PM');
   });
 });

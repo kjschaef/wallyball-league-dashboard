@@ -13,23 +13,25 @@ import {
   ResponsiveContainer
 } from 'recharts';
 import { format, parseISO } from 'date-fns';
+import { X } from 'lucide-react';
 import { PerformanceControls } from './PerformanceControls';
-import { formatTooltip } from '../lib/tooltip';
-import { getPlayerThreshold } from '../lib/playerFiltering';
+import { PerformanceTrendTooltip } from './PerformanceTrendTooltip';
+import { filterStandingsPlayers } from '../lib/playerFiltering';
+import type { StandingsQualification } from '../lib/types';
 
-const COLORS = [
-  "#FF6B6B", // Coral Red
-  "#4ECDC4", // Turquoise
-  "#FFD93D", // Sun Yellow
-  "#6C5CE7", // Deep Purple
-  "#A8E6CF", // Mint Green
-  "#FF8B94", // Light Pink
-  "#45B7D1", // Sky Blue
-  "#98CE00", // Lime Green
-  "#FF71CE", // Hot Pink
-  "#01CDFE", // Electric Blue
-  "#05FFA1", // Neon Green
-  "#B967FF", // Bright Purple
+export const COLORS = [
+  "#1D4ED8", // Wallyball Royal Blue
+  "#D97706", // Maple Amber
+  "#15803D", // Court Emerald
+  "#DC2626", // Varsity Crimson
+  "#0EA5E9", // Court Sky
+  "#0891B2", // Deep Cyan
+  "#7C3AED", // Royal Violet
+  "#B45309", // Burnt Ochre
+  "#0F766E", // Pine Teal
+  "#BE185D", // Berry Red
+  "#4338CA", // Cobalt Indigo
+  "#4D7C0F", // Olive Moss
 ];
 
 interface PerformanceTrendProps {
@@ -38,6 +40,8 @@ interface PerformanceTrendProps {
   showAllPlayers?: boolean;
   onSeasonChange?: (season: string | undefined) => void;
   onShowAllPlayersChange?: (showAll: boolean) => void;
+  focusedPlayerId?: number | null;
+  onClearFocus?: () => void;
 }
 
 interface PlayerStats {
@@ -50,12 +54,21 @@ interface PlayerStats {
   };
   winPercentage: number;
   actualWinPercentage?: number;
+  qualification?: StandingsQualification;
 }
 
-export function PerformanceTrend({ isExporting: _isExporting = false, season: initialSeason, showAllPlayers = false, onSeasonChange, onShowAllPlayersChange }: PerformanceTrendProps) {
+export function PerformanceTrend({
+  isExporting: _isExporting = false,
+  season: initialSeason,
+  showAllPlayers = false,
+  onSeasonChange,
+  onShowAllPlayersChange,
+  focusedPlayerId = null,
+  onClearFocus,
+}: PerformanceTrendProps) {
   const [metric, setMetric] = useState<'winPercentage' | 'elo'>('winPercentage');
   const [playerStats, setPlayerStats] = useState<PlayerStats[]>([]);
-  const [chartData, setChartData] = useState<Array<{ date: string;[key: string]: unknown }>>([]);
+  const [chartData, setChartData] = useState<Array<{ date: string; [key: string]: unknown }>>([]);
   const [trendsData, setTrendsData] = useState<any[]>([]);
   const [dateRange, setDateRange] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -163,8 +176,6 @@ export function PerformanceTrend({ isExporting: _isExporting = false, season: in
     setDragSelection({ start: null, end: null });
   };
 
-  // Fetch player stats and historical trends with contextual penalties
-  // Keep internal season in sync with prop changes
   useEffect(() => {
     setSeason(initialSeason);
   }, [initialSeason]);
@@ -173,7 +184,6 @@ export function PerformanceTrend({ isExporting: _isExporting = false, season: in
     const fetchData = async () => {
       try {
         setError(null);
-        // Build URLs with optional season parameter
         const seasonParam = season ? `season=${season}` : '';
         const [statsResponse, trendsResponse] = await Promise.all([
           fetch(`/api/player-stats${seasonParam ? `?${seasonParam}` : ''}`),
@@ -185,24 +195,17 @@ export function PerformanceTrend({ isExporting: _isExporting = false, season: in
         }
 
         let statsData = await statsResponse.json();
-        // Adaptive threshold for chart: if any player has 50+ games,
-        // use 50-game minimum to keep chart focused.
         if (!Array.isArray(statsData)) {
           statsData = [];
         }
-        // Adaptive threshold for chart using shared utility
-        const threshold = getPlayerThreshold(statsData, showAllPlayers);
-        statsData = statsData.filter((p: any) => (p.record?.totalGames ?? 0) >= threshold);
+        statsData = filterStandingsPlayers(statsData, showAllPlayers).players;
         const trendsDataResponse = await trendsResponse.json();
 
         setPlayerStats(statsData);
         setTrendsData(trendsDataResponse);
 
-        // Process trends data
         if (Array.isArray(trendsDataResponse) && trendsDataResponse.length > 0) {
-          // Get all unique dates from trends data
           const allDates = new Set<string>();
-          // Also compute last logged match date across players (for current season)
           let lastLoggedGameDate: string | null = null;
 
           trendsDataResponse.forEach((playerTrend: any) => {
@@ -214,10 +217,8 @@ export function PerformanceTrend({ isExporting: _isExporting = false, season: in
                 const stats = playerTrend.dailyStats[date];
                 allDates.add(date);
 
-                // detect a logged game by observing an increase in totalGames
                 const totalGames = typeof stats.totalGames === 'number' ? stats.totalGames : NaN;
                 if (prevTotalGames >= 0 && !isNaN(totalGames) && totalGames > prevTotalGames) {
-                  // this date corresponds to a logged match for this player
                   if (!lastLoggedGameDate || date > lastLoggedGameDate) lastLoggedGameDate = date;
                 }
                 prevTotalGames = isNaN(totalGames) ? prevTotalGames : totalGames;
@@ -225,14 +226,11 @@ export function PerformanceTrend({ isExporting: _isExporting = false, season: in
             }
           });
 
-          // Generate chart data - show all data for the selected season
           const sortedDates = Array.from(allDates).sort();
-          let currentDateRange = sortedDates; // default
+          let currentDateRange = sortedDates;
 
-          // If viewing the current season, trim the date range to the last logged game date
           if (season === 'current' && lastLoggedGameDate) {
             currentDateRange = sortedDates.filter(d => d <= lastLoggedGameDate!);
-            // ensure we include the last logged date if present
             if (!currentDateRange.includes(lastLoggedGameDate!)) currentDateRange.push(lastLoggedGameDate!);
             currentDateRange = Array.from(new Set(currentDateRange)).sort();
           }
@@ -245,34 +243,21 @@ export function PerformanceTrend({ isExporting: _isExporting = false, season: in
             const isLatestDate = index === currentDateRange.length - 1;
 
             trendsDataResponse.forEach((playerTrend: any) => {
-              // Only include players present after 20-game filter
               if (!statsData.find((p: any) => p.name === playerTrend.name)) return;
               if (playerTrend.dailyStats) {
                 const stats = playerTrend.dailyStats[date];
 
                 if (stats) {
-                  // For the latest date, use current stats from /api/player-stats to match player cards
-                  const valueForMetric = (() => {
-                    if (metric === 'winPercentage') {
-                      return stats.winPercentage;
-                    }
-                    return stats[metric];
-                  })();
+                  const valueForMetric = metric === 'winPercentage' ? stats.winPercentage : stats[metric];
 
                   if (isLatestDate && metric === 'winPercentage' && !isHistoricalSeason) {
                     const currentPlayer = statsData.find((p: any) => p.name === playerTrend.name);
                     const totalsMatch = currentPlayer?.record?.totalGames === stats.totalGames;
-                    if (currentPlayer && totalsMatch) {
-                      dataPoint[playerTrend.name] = currentPlayer.winPercentage;
-                    } else {
-                      dataPoint[playerTrend.name] = valueForMetric;
-                    }
+                    dataPoint[playerTrend.name] = currentPlayer && totalsMatch ? currentPlayer.winPercentage : valueForMetric;
                   } else {
                     dataPoint[playerTrend.name] = valueForMetric;
                   }
-                  // (debug logs removed)
                 } else {
-                  // Find the last known value for this player before this date
                   const previousDates = sortedDates.filter(d => d < date);
                   let lastKnownValue = null;
                   for (let i = previousDates.length - 1; i >= 0; i--) {
@@ -282,7 +267,6 @@ export function PerformanceTrend({ isExporting: _isExporting = false, season: in
                       break;
                     }
                   }
-
                   if (lastKnownValue !== null) {
                     dataPoint[playerTrend.name] = lastKnownValue;
                   }
@@ -298,8 +282,8 @@ export function PerformanceTrend({ isExporting: _isExporting = false, season: in
           setZoomRange(null);
           setDragSelection({ start: null, end: null });
         }
-      } catch (error) {
-        console.error('Error fetching data:', error);
+      } catch (err) {
+        console.error('Error fetching data:', err);
         setError('Failed to load performance data. Please try refreshing the page.');
         setPlayerStats([]);
       } finally {
@@ -312,18 +296,28 @@ export function PerformanceTrend({ isExporting: _isExporting = false, season: in
 
   if (loading) {
     return (
-      <div className="bg-white p-6 rounded-lg shadow">
-        <div className="h-[300px] flex items-center justify-center">
-          Loading player data...
+      <div className="space-y-4">
+        <div className="h-12 bg-[#F1ECE1] rounded-md animate-pulse" />
+        <div className="h-[360px] flex items-center justify-center bg-[#FAF7F2] rounded-lg border border-dashed border-[#191D23]/25 text-sm font-medium text-[#525866]">
+          Loading performance trend...
         </div>
       </div>
     );
   }
 
+  const effectiveCompare = compare.length > 0 ? compare : (focusedPlayerId !== null ? [focusedPlayerId] : []);
+  const focusedPlayerName = focusedPlayerId !== null
+    ? playerStats.find((p) => p.id === focusedPlayerId)?.name
+    : null;
+
   return (
-    <div>
-      <div className="mb-6">
-        <PerformanceControls season={season} metric={metric} compare={compare} showAllPlayers={showAllPlayers} onChange={(opts) => {
+    <div className="space-y-4">
+      <PerformanceControls
+        season={season}
+        metric={metric}
+        compare={compare}
+        showAllPlayers={showAllPlayers}
+        onChange={(opts) => {
           if (opts.season !== undefined) {
             const newSeason = opts.season as string | undefined;
             setSeason(newSeason);
@@ -335,108 +329,120 @@ export function PerformanceTrend({ isExporting: _isExporting = false, season: in
             if (onShowAllPlayersChange) onShowAllPlayersChange(opts.showAllPlayers);
           }
           if (opts.action === 'reset') {
-            setMetric('winPercentage'); setCompare([]); setSeason(undefined);
+            setMetric('winPercentage');
+            setCompare([]);
+            setSeason(undefined);
             if (onShowAllPlayersChange) onShowAllPlayersChange(false);
+            if (onClearFocus) onClearFocus();
           }
-        }} />
-      </div>
+        }}
+      />
 
-
-
-      {
-        error ? (
-          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded relative mb-6" role="alert">
-            <strong className="font-bold">Error: </strong>
-            <span className="block sm:inline">{error}</span>
-          </div>
-        ) : (
-          <div className="w-full space-y-3">
-            <div className="flex items-center justify-between gap-3 text-sm text-gray-600">
-              <span>Click and drag across the chart to zoom into a date range.</span>
+      {error ? (
+        <div className="bg-red-50 border-[1.5px] border-red-700 text-red-900 px-4 py-3 rounded-md text-sm" role="alert">
+          <strong className="font-bold">Error: </strong>
+          <span>{error}</span>
+        </div>
+      ) : (
+        <div className="w-full space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#525866]">
+            <span>Drag across dates to zoom, or click a player row below to isolate their trend line.</span>
+            <div className="flex items-center gap-2">
+              {focusedPlayerId !== null && compare.length === 0 && onClearFocus && (
+                <button
+                  type="button"
+                  onClick={onClearFocus}
+                  className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-bold bg-[#191D23] text-[#F59E0B] hover:bg-[#191D23]/90 transition-colors"
+                >
+                  <span>{focusedPlayerName ? `Focused: ${focusedPlayerName}` : 'Clear focus'}</span>
+                  <X className="w-3 h-3" />
+                  <span className="sr-only">Clear focus</span>
+                </button>
+              )}
               {zoomRange && (
                 <button
                   type="button"
                   onClick={resetZoom}
-                  className="rounded border border-gray-300 px-3 py-1 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
+                  className="rounded border-[1.5px] border-[#191D23] bg-[#FAF7F2] px-2.5 py-1 text-xs font-bold text-[#191D23] transition hover:bg-[#F1ECE1]"
                 >
                   Reset zoom
                 </button>
               )}
             </div>
-            <div className="h-[440px] w-full pb-3">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart
-                  data={visibleChartData}
-                  margin={{ top: 10, right: 20, left: 0, bottom: 20 }}
-                  onMouseDown={handleChartMouseDown}
-                  onMouseMove={handleChartMouseMove}
-                  onMouseUp={handleChartMouseUp}
-                >
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis
-                    dataKey="date"
-                    tickFormatter={(date) => {
-                      try {
-                        return format(parseISO(date), "MMM d");
-                      } catch {
-                        return date;
-                      }
-                    }}
-                  />
-                  <YAxis
-                    domain={yAxisDomain}
-                    tickFormatter={(value) => metric === 'winPercentage' ? `${Math.round(value)}%` : `${Math.round(value)}`}
-                  />
-                  <Tooltip
-                    labelFormatter={(date) => {
-                      try {
-                        return format(parseISO(date as string), "MMM d, yyyy");
-                      } catch {
-                        return date;
-                      }
-                    }}
-                    formatter={(value: number, name: string, props: any) =>
-                      formatTooltip(value, name, props, metric, trendsData, playerStats, dateRange)
-                    }
-                    itemSorter={(item) => {
-                      // Sort by value in descending order (highest win% at top)
-                      return -Number(item.value);
-                    }}
-                  />
-                  <Legend wrapperStyle={{ paddingTop: '16px', paddingBottom: '12px' }} />
-                  {dragSelection.start && dragSelection.end && (
-                    <ReferenceArea
-                      x1={dragSelection.start}
-                      x2={dragSelection.end}
-                      strokeOpacity={0.3}
-                      fill="#2563eb"
-                      fillOpacity={0.12}
-                    />
-                  )}
-                  {playerStats.map((player, index) => {
-                    const isCompared = compare.length === 0 ? true : compare.includes(player.id);
-                    const strokeOpacity = compare.length === 0 ? 1 : (isCompared ? 1 : 0.18);
-                    const strokeWidth = isCompared ? 3 : 1;
-                    return (
-                      <Line
-                        key={player.id}
-                        type="monotone"
-                        dataKey={player.name}
-                        isAnimationActive={shouldAnimateLines}
-                        stroke={COLORS[index % COLORS.length]}
-                        strokeWidth={strokeWidth}
-                        strokeOpacity={strokeOpacity}
-                        activeDot={{ r: isCompared ? 6 : 0 }}
-                        dot={false}
-                        connectNulls={true}
-                      />
-                    );
-                  })}
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
           </div>
-        )}
-    </div >
+          <div className="h-[420px] w-full pb-2">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart
+                data={visibleChartData}
+                margin={{ top: 10, right: 20, left: 0, bottom: 20 }}
+                onMouseDown={handleChartMouseDown}
+                onMouseMove={handleChartMouseMove}
+                onMouseUp={handleChartMouseUp}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#E5DEC9" vertical={false} />
+                <XAxis
+                  dataKey="date"
+                  tick={{ fill: '#525866', fontSize: 12 }}
+                  axisLine={{ stroke: '#191D23', strokeOpacity: 0.25 }}
+                  tickFormatter={(date) => {
+                    try {
+                      return format(parseISO(date), "MMM d");
+                    } catch {
+                      return date;
+                    }
+                  }}
+                />
+                <YAxis
+                  domain={yAxisDomain}
+                  tick={{ fill: '#525866', fontSize: 12 }}
+                  axisLine={false}
+                  tickLine={false}
+                  tickFormatter={(value) => metric === 'winPercentage' ? `${Math.round(value)}%` : `${Math.round(value)}`}
+                />
+                <Tooltip
+                  content={
+                    <PerformanceTrendTooltip
+                      metric={metric}
+                      trendsData={trendsData}
+                      playerStats={playerStats}
+                      dateRange={dateRange}
+                    />
+                  }
+                />
+                <Legend wrapperStyle={{ paddingTop: '14px', paddingBottom: '8px', fontSize: '12px' }} />
+                {dragSelection.start && dragSelection.end && (
+                  <ReferenceArea
+                    x1={dragSelection.start}
+                    x2={dragSelection.end}
+                    strokeOpacity={0.4}
+                    fill="#1D4ED8"
+                    fillOpacity={0.14}
+                  />
+                )}
+                {playerStats.map((player, index) => {
+                  const isCompared = effectiveCompare.length === 0 ? true : effectiveCompare.includes(player.id);
+                  const strokeOpacity = effectiveCompare.length === 0 ? 0.9 : (isCompared ? 1 : 0.14);
+                  const strokeWidth = isCompared ? (effectiveCompare.length > 0 ? 3.5 : 2.5) : 1.25;
+                  return (
+                    <Line
+                      key={player.id}
+                      type="monotone"
+                      dataKey={player.name}
+                      isAnimationActive={shouldAnimateLines}
+                      stroke={COLORS[index % COLORS.length]}
+                      strokeWidth={strokeWidth}
+                      strokeOpacity={strokeOpacity}
+                      activeDot={{ r: isCompared ? 6 : 0 }}
+                      dot={false}
+                      connectNulls={true}
+                    />
+                  );
+                })}
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

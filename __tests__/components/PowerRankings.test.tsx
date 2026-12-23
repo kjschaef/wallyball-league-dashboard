@@ -1,11 +1,11 @@
 import React from 'react';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { PowerRankings } from '@/app/components/PowerRankings';
 
 describe('PowerRankings Component', () => {
   const recentDate = new Date().toISOString();
-  const oldDate = new Date(Date.now() - 250 * 24 * 60 * 60 * 1000).toISOString(); // ~8 months ago
+  const oldDate = new Date(Date.now() - 250 * 24 * 60 * 60 * 1000).toISOString();
 
   const mockStats = [
     { id: 1, name: 'Alice', elo: 1680, isProvisional: false, careerGames: 45, winPercentage: 65, lastGameDate: recentDate },
@@ -36,7 +36,7 @@ describe('PowerRankings Component', () => {
               teamTwoPlayers: ['Bob'],
               teamOneGamesWon: 3,
               teamTwoGamesWon: 0,
-            }
+            },
           ]),
         });
       }
@@ -48,12 +48,13 @@ describe('PowerRankings Component', () => {
     jest.resetAllMocks();
   });
 
-  it('renders League Power Rankings with podium medals and ladder for active players', async () => {
+  it('renders matte charcoal Top 3 Leaders podium and skill ladder for active players', async () => {
     await act(async () => {
       render(<PowerRankings />);
     });
 
     expect(screen.getByText(/League Power Rankings/i)).toBeInTheDocument();
+    expect(screen.getByText(/Top 3 Leaders/i)).toBeInTheDocument();
     expect(screen.getAllByText('Alice')[0]).toBeInTheDocument();
     expect(screen.getByText('1680')).toBeInTheDocument();
     expect(screen.getByText('#1')).toBeInTheDocument();
@@ -71,13 +72,35 @@ describe('PowerRankings Component', () => {
     expect(screen.queryByText('NeverPlayed')).not.toBeInTheDocument();
   });
 
-  it('displays provisional badge with calibration count for provisional players', async () => {
+  it('displays provisional badge with 25-game calibration denominator', async () => {
     await act(async () => {
       render(<PowerRankings />);
     });
 
     expect(screen.getByText('Eve')).toBeInTheDocument();
-    expect(screen.getByText('PROV (5/10)')).toBeInTheDocument();
+    expect(screen.getByText('PROV (5/25)')).toBeInTheDocument();
+  });
+
+  it('invokes onSelectPlayer and onOpenDossier callbacks', async () => {
+    const onSelectPlayer = jest.fn();
+    const onOpenDossier = jest.fn();
+
+    await act(async () => {
+      render(
+        <PowerRankings
+          onSelectPlayer={onSelectPlayer}
+          onOpenDossier={onOpenDossier}
+        />
+      );
+    });
+
+    fireEvent.click(screen.getByText('Bob'));
+    expect(onSelectPlayer).toHaveBeenCalledWith(2);
+
+    const bioButtons = screen.getAllByRole('button', { name: 'Bio' });
+    fireEvent.click(bioButtons[0]);
+    expect(onOpenDossier).toHaveBeenCalledWith(1);
+    expect(onSelectPlayer).toHaveBeenCalledTimes(1); // Bio stops propagation
   });
 
   it('renders "How it works" button and opens explainer modal on click', async () => {
@@ -86,8 +109,6 @@ describe('PowerRankings Component', () => {
     });
 
     const howItWorksBtn = screen.getByRole('button', { name: /how it works/i });
-    expect(howItWorksBtn).toBeInTheDocument();
-
     await act(async () => {
       howItWorksBtn.click();
     });

@@ -2,7 +2,14 @@ import {
   getCurrentSeasonByDate,
   listSeasons,
   getSeasonById,
-  getSeasonIdFromMatch
+  getSeasonIdFromMatch,
+  MONTHLY_QUALIFICATION_START_SEASON_ID,
+  isQuarterlySeasonId,
+  parseSeasonIdFromDates,
+  doesSeasonRequireMonthlyPlay,
+  getSeasonMonths,
+  getRequiredSeasonMonths,
+  formatMonthShort,
 } from '../seasons';
 
 describe('seasons utility', () => {
@@ -155,6 +162,101 @@ describe('seasons utility', () => {
       expect(getSeasonIdFromMatch('2024-05-15')).toBe(20242);
       expect(getSeasonIdFromMatch('2024-08-15')).toBe(20243);
       expect(getSeasonIdFromMatch('2024-11-15')).toBe(20244);
+    });
+  });
+
+  describe('monthly qualification helpers', () => {
+    it('identifies quarterly season IDs accurately', () => {
+      expect(isQuarterlySeasonId(20264)).toBe(true);
+      expect(isQuarterlySeasonId(20271)).toBe(true);
+      expect(isQuarterlySeasonId(20260)).toBe(false); // Annual
+      expect(isQuarterlySeasonId(0)).toBe(false); // Lifetime
+      expect(isQuarterlySeasonId(20265)).toBe(false);
+      expect(isQuarterlySeasonId(19991)).toBe(false);
+      expect(isQuarterlySeasonId(2026.5)).toBe(false);
+    });
+
+    it('parses season IDs from date ranges for quarters only', () => {
+      expect(parseSeasonIdFromDates('2026-01-01', '2026-03-31')).toBe(20261);
+      expect(parseSeasonIdFromDates('2026-04-01', '2026-06-30')).toBe(20262);
+      expect(parseSeasonIdFromDates('2026-07-01', '2026-09-30')).toBe(20263);
+      expect(parseSeasonIdFromDates('2026-10-01', '2026-12-31')).toBe(20264);
+      expect(parseSeasonIdFromDates('2026-01-01', '2026-12-31')).toBeNull(); // Annual
+      expect(parseSeasonIdFromDates('', '')).toBeNull(); // Lifetime
+      expect(parseSeasonIdFromDates('2026-01-01', '2027-03-31')).toBeNull();
+      expect(parseSeasonIdFromDates('invalid', '2026-03-31')).toBeNull();
+    });
+
+    it('determines whether monthly play applies based on MONTHLY_QUALIFICATION_START_SEASON_ID', () => {
+      expect(MONTHLY_QUALIFICATION_START_SEASON_ID).toBe(20264);
+      expect(doesSeasonRequireMonthlyPlay(null)).toBe(false);
+      expect(doesSeasonRequireMonthlyPlay(undefined)).toBe(false);
+      expect(doesSeasonRequireMonthlyPlay({ id: 0, start_date: '', end_date: '' })).toBe(false);
+      expect(doesSeasonRequireMonthlyPlay({ id: 20260, start_date: '2026-01-01', end_date: '2026-12-31' })).toBe(false);
+      expect(doesSeasonRequireMonthlyPlay({ id: 20270, start_date: '2027-01-01', end_date: '2027-12-31' })).toBe(false);
+      expect(doesSeasonRequireMonthlyPlay({ id: 20263, start_date: '2026-07-01', end_date: '2026-09-30' })).toBe(false);
+      expect(doesSeasonRequireMonthlyPlay({ id: 20264, start_date: '2026-10-01', end_date: '2026-12-31' })).toBe(true);
+      expect(doesSeasonRequireMonthlyPlay({ id: 20271, start_date: '2027-01-01', end_date: '2027-03-31' })).toBe(true);
+      // Fallback when id is omitted (e.g. getCurrentSeasonByDate output)
+      expect(doesSeasonRequireMonthlyPlay({ start_date: '2026-10-01', end_date: '2026-12-31' })).toBe(true);
+      expect(doesSeasonRequireMonthlyPlay({ start_date: '2026-07-01', end_date: '2026-09-30' })).toBe(false);
+      expect(doesSeasonRequireMonthlyPlay({ start_date: '2027-01-01', end_date: '2027-12-31' })).toBe(false);
+    });
+
+    it('returns inclusive season months and handles invalid ranges', () => {
+      expect(getSeasonMonths({ start_date: '2026-10-01', end_date: '2026-12-31' })).toEqual([
+        '2026-10',
+        '2026-11',
+        '2026-12',
+      ]);
+      expect(getSeasonMonths({ start_date: '2026-11-01', end_date: '2027-01-31' })).toEqual([
+        '2026-11',
+        '2026-12',
+        '2027-01',
+      ]);
+      expect(getSeasonMonths({ start_date: '2026-12-01', end_date: '2026-10-01' })).toEqual([]);
+      expect(getSeasonMonths({ start_date: '', end_date: '' })).toEqual([]);
+      expect(getSeasonMonths(null)).toEqual([]);
+    });
+
+    it('returns elapsed required months for active and completed qualifying quarters only', () => {
+      const q4 = { id: 20264, start_date: '2026-10-01', end_date: '2026-12-31' };
+      expect(getRequiredSeasonMonths(q4, new Date('2026-10-15T12:00:00Z'))).toEqual(['2026-10']);
+      expect(getRequiredSeasonMonths(q4, new Date('2026-11-05T12:00:00Z'))).toEqual(['2026-10', '2026-11']);
+      expect(getRequiredSeasonMonths(q4, new Date('2026-12-22T12:00:00Z'))).toEqual([
+        '2026-10',
+        '2026-11',
+        '2026-12',
+      ]);
+      // Completed quarter
+      expect(getRequiredSeasonMonths(q4, new Date('2027-02-01T12:00:00Z'))).toEqual([
+        '2026-10',
+        '2026-11',
+        '2026-12',
+      ]);
+      // Pre-20264 historical quarter, annual, lifetime
+      expect(
+        getRequiredSeasonMonths(
+          { id: 20263, start_date: '2026-07-01', end_date: '2026-09-30' },
+          new Date('2026-12-22T12:00:00Z')
+        )
+      ).toEqual([]);
+      expect(
+        getRequiredSeasonMonths(
+          { id: 20270, start_date: '2027-01-01', end_date: '2027-12-31' },
+          new Date('2027-06-01T12:00:00Z')
+        )
+      ).toEqual([]);
+      expect(getRequiredSeasonMonths({ id: 0, start_date: '', end_date: '' })).toEqual([]);
+    });
+
+    it('formats short month names without timezone drift', () => {
+      expect(formatMonthShort('2026-01')).toBe('Jan');
+      expect(formatMonthShort('2026-10')).toBe('Oct');
+      expect(formatMonthShort('2026-11')).toBe('Nov');
+      expect(formatMonthShort('2026-12')).toBe('Dec');
+      expect(formatMonthShort('invalid')).toBe('invalid');
+      expect(formatMonthShort('2026-13')).toBe('2026-13');
     });
   });
 });
