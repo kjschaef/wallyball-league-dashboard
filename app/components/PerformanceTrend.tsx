@@ -15,16 +15,16 @@ import {
 import { format, parseISO } from 'date-fns';
 import { X } from 'lucide-react';
 import { PerformanceControls } from './PerformanceControls';
-import { formatTooltip } from '../lib/tooltip';
+import { PerformanceTrendTooltip } from './PerformanceTrendTooltip';
 import { filterStandingsPlayers } from '../lib/playerFiltering';
 import type { StandingsQualification } from '../lib/types';
 
-const COLORS = [
+export const COLORS = [
   "#1D4ED8", // Wallyball Royal Blue
   "#D97706", // Maple Amber
   "#15803D", // Court Emerald
   "#DC2626", // Varsity Crimson
-  "#191D23", // Scoreboard Charcoal
+  "#0EA5E9", // Court Sky
   "#0891B2", // Deep Cyan
   "#7C3AED", // Royal Violet
   "#B45309", // Burnt Ochre
@@ -400,26 +400,14 @@ export function PerformanceTrend({
                   tickFormatter={(value) => metric === 'winPercentage' ? `${Math.round(value)}%` : `${Math.round(value)}`}
                 />
                 <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#191D23',
-                    border: '1.5px solid #191D23',
-                    borderRadius: '8px',
-                    color: '#FAF7F2',
-                    boxShadow: '3px 3px 0 #1D4ED8',
-                    fontSize: '12px',
-                  }}
-                  labelStyle={{ color: '#F59E0B', fontWeight: 700, marginBottom: '4px' }}
-                  labelFormatter={(date) => {
-                    try {
-                      return format(parseISO(date as string), "MMM d, yyyy");
-                    } catch {
-                      return date;
-                    }
-                  }}
-                  formatter={(value: number, name: string, props: any) =>
-                    formatTooltip(value, name, props, metric, trendsData, playerStats, dateRange)
+                  content={
+                    <PerformanceTrendTooltip
+                      metric={metric}
+                      trendsData={trendsData}
+                      playerStats={playerStats}
+                      dateRange={dateRange}
+                    />
                   }
-                  itemSorter={(item) => -Number(item.value)}
                 />
                 <Legend wrapperStyle={{ paddingTop: '14px', paddingBottom: '8px', fontSize: '12px' }} />
                 {dragSelection.start && dragSelection.end && (

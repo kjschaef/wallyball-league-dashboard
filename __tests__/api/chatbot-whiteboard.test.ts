@@ -1,7 +1,14 @@
+import fs from 'fs';
 import { NextRequest } from 'next/server';
 import { POST as parsePOST } from '../../app/api/chatbot/whiteboard/route';
 import { POST as logPOST } from '../../app/api/chatbot/whiteboard/log/route';
 import { resetRateLimit } from '../../app/lib/rateLimit';
+import type { WhiteboardMatch } from '../../app/lib/whiteboard';
+import {
+  WHITEBOARD_FIXTURES,
+  WHITEBOARD_ROSTER,
+  getWhiteboardFixture,
+} from '../../tests/fixtures/whiteboard/fixtures';
 
 const mockAnalyzeWhiteboardScores = jest.fn();
 const mockSql = jest.fn();
@@ -18,6 +25,17 @@ const mockImageFile = {
   size: 1024,
   arrayBuffer: async () => new Uint8Array([1, 2, 3, 4]).buffer,
 } as unknown as File;
+
+function loadFixtureFile(filename: string, filePath: string): { file: File; buffer: Buffer } {
+  const buffer = fs.readFileSync(filePath);
+  const file = {
+    name: filename,
+    type: 'image/jpeg',
+    size: buffer.byteLength,
+    arrayBuffer: async () => Uint8Array.from(buffer).buffer,
+  } as unknown as File;
+  return { file, buffer };
+}
 
 describe('Whiteboard API routes', () => {
   const originalEnv = process.env;
@@ -43,6 +61,26 @@ describe('Whiteboard API routes', () => {
 
       const res = await parsePOST(req);
       expect(res.status).toBe(400);
+    });
+
+    it('returns 413 when uploaded image exceeds 10 MB', async () => {
+      const oversizedFile = {
+        name: 'huge.jpg',
+        type: 'image/jpeg',
+        size: 10 * 1024 * 1024 + 1,
+        arrayBuffer: async () => new ArrayBuffer(0),
+      } as unknown as File;
+
+      const req = {
+        headers: new Headers(),
+        formData: async () => ({
+          get: (key: string) => (key === 'image' ? oversizedFile : null),
+        }),
+      } as unknown as NextRequest;
+
+      const res = await parsePOST(req);
+      expect(res.status).toBe(413);
+      expect(mockAnalyzeWhiteboardScores).not.toHaveBeenCalled();
     });
 
     it('parses whiteboard image with roster context and returns normalized matches', async () => {
@@ -171,6 +209,170 @@ describe('Whiteboard API routes', () => {
       expect(data.logged).toEqual([
         { id: 102, teamOneGamesWon: 1, teamTwoGamesWon: 0, gameCount: 1 },
       ]);
+    });
+  });
+
+  describe('real whiteboard photo parse -> log round-trip', () => {
+    const rosterRows = WHITEBOARD_ROSTER.map((name, idx) => ({
+      id: idx + 1,
+      name,
+      is_active: true,
+      deleted_at: null,
+    }));
+
+    test.each(WHITEBOARD_FIXTURES)(
+      '$filename round-trips through parse and log endpoints with exact DB write counts',
+      async (fixture) => {
+        const { file, buffer } = loadFixtureFile(fixture.filename, fixture.filePath);
+
+        mockSql.mockResolvedValueOnce(WHITEBOARD_ROSTER.map((name) => ({ name })));
+        mockAnalyzeWhiteboardScores.mockResolvedValueOnce({ matches: fixture.rawMatches });
+
+        const parseReq = {
+          headers: new Headers(),
+          formData: async () => ({
+            get: (key: string) => (key === 'image' ? file : null),
+          }),
+        } as unknown as NextRequest;
+
+        const parseRes = await parsePOST(parseReq);
+        const parseData = await parseRes.json();
+
+        expect(parseRes.status).toBe(200);
+        expect(parseData.type).toBe('whiteboard_results');
+
+        const receivedBuf = mockAnalyzeWhiteboardScores.mock.calls[0][0] as Buffer;
+        expect(Buffer.isBuffer(receivedBuf)).toBe(true);
+        expect(receivedBuf.byteLength).toBe(buffer.byteLength);
+        expect(receivedBuf[0]).toBe(0xff);
+        expect(receivedBuf[1]).toBe(0xd8);
+        expect(mockAnalyzeWhiteboardScores.mock.calls[0][1]).toEqual(WHITEBOARD_ROSTER);
+
+        const parsedMatches = parseData.additionalData.matches as WhiteboardMatch[];
+        const playedMatches = parsedMatches.filter((m) => m.played);
+        const unplayedMatches = parsedMatches.filter((m) => !m.played);
+        expect(playedMatches).toHaveLength(fixture.expectedPlayedCount);
+        expect(unplayedMatches).toHaveLength(fixture.expectedUnplayedCount);
+        expect(parsedMatches.some((m) => m.needsReview)).toBe(true);
+
+        // Log only played matches using resolved canonical names
+        mockSql.mockReset();
+        let nextMatchId = 500;
+        mockSql.mockImplementation((strings: TemplateStringsArray) => {
+          const query = strings.join(' ');
+          if (query.includes('FROM players')) {
+            return Promise.resolve(rosterRows);
+          }
+          if (query.includes('INSERT INTO matches')) {
+            nextMatchId += 1;
+            return Promise.resolve([{ id: nextMatchId }]);
+          }
+          return Promise.resolve([]);
+        });
+
+        const logReq = {
+          headers: new Headers(),
+          json: async () => ({
+            date: '2026-10-23',
+            matches: playedMatches.map((m) => ({
+              teamOnePlayers: m.teamOne.players.map((p) => p.matched ?? p.raw),
+              teamTwoPlayers: m.teamTwo.players.map((p) => p.matched ?? p.raw),
+              games: m.games,
+            })),
+          }),
+        } as unknown as NextRequest;
+
+        const logRes = await logPOST(logReq);
+        const logData = await logRes.json();
+
+        expect(logRes.status).toBe(201);
+        expect(logData.logged).toEqual(
+          fixture.expectedLoggedMatches.map((m, idx) => ({
+            id: 501 + idx,
+            teamOneGamesWon: m.teamOneGamesWon,
+            teamTwoGamesWon: m.teamTwoGamesWon,
+            gameCount: m.games.length,
+          }))
+        );
+        expect(mockSql).toHaveBeenCalledTimes(
+          1 + fixture.expectedPlayedCount + fixture.expectedTotalGames
+        );
+      }
+    );
+
+    it('rejects unplayed Match 3 from IMG_3921-2.jpg if posted directly to /log', async () => {
+      const fixture = getWhiteboardFixture('img-3921-2');
+      const unplayed = fixture.rawMatches[2];
+
+      const req = {
+        headers: new Headers(),
+        json: async () => ({
+          date: '2026-10-23',
+          matches: [
+            {
+              teamOnePlayers: unplayed.teamOne.players,
+              teamTwoPlayers: unplayed.teamTwo.players,
+              games: unplayed.games,
+            },
+          ],
+        }),
+      } as unknown as NextRequest;
+
+      const res = await logPOST(req);
+      expect(res.status).toBe(400);
+      expect(mockSql).not.toHaveBeenCalled();
+    });
+
+    it('rejects IMG_4262.jpg without Austin on roster and succeeds when Austin is in newPlayers', async () => {
+      const fixture = getWhiteboardFixture('img-4262');
+      const partialRows = rosterRows.filter((p) => p.name !== 'Austin');
+      const matchesPayload = fixture.expectedLoggedMatches.map((m) => ({
+        teamOnePlayers: m.teamOnePlayers,
+        teamTwoPlayers: m.teamTwoPlayers,
+        games: m.games,
+      }));
+
+      mockSql.mockResolvedValueOnce(partialRows);
+      const failReq = {
+        headers: new Headers(),
+        json: async () => ({ date: '2026-10-23', matches: matchesPayload }),
+      } as unknown as NextRequest;
+      const failRes = await logPOST(failReq);
+      const failData = await failRes.json();
+      expect(failRes.status).toBe(400);
+      expect(failData.error).toContain('Austin');
+
+      mockSql.mockReset();
+      let nextMatchId = 800;
+      mockSql.mockImplementation((strings: TemplateStringsArray) => {
+        const query = strings.join(' ');
+        if (query.includes('FROM players')) {
+          return Promise.resolve([...partialRows]);
+        }
+        if (query.includes('INSERT INTO players')) {
+          return Promise.resolve([{ id: 99, name: 'Austin', is_active: true, deleted_at: null }]);
+        }
+        if (query.includes('INSERT INTO matches')) {
+          nextMatchId += 1;
+          return Promise.resolve([{ id: nextMatchId }]);
+        }
+        return Promise.resolve([]);
+      });
+
+      const okReq = {
+        headers: new Headers(),
+        json: async () => ({
+          date: '2026-10-23',
+          newPlayers: ['Austin'],
+          matches: matchesPayload,
+        }),
+      } as unknown as NextRequest;
+      const okRes = await logPOST(okReq);
+      const okData = await okRes.json();
+
+      expect(okRes.status).toBe(201);
+      expect(okData.logged).toHaveLength(3);
+      expect(mockSql).toHaveBeenCalledTimes(1 + 1 + 3 + 7);
     });
   });
 });

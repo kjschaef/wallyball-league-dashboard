@@ -68,6 +68,11 @@ describe('Navbar Component', () => {
       fireEvent.click(screen.getByRole('button', { name: /League tools/i }));
       fireEvent.click(screen.getByRole('menuitem', { name: /Add Player/i }));
       expect(mockOpenAddPlayer).toHaveBeenCalledTimes(1);
+
+      // Open Tools dropdown for Upload Whiteboard shortcut
+      fireEvent.click(screen.getByRole('button', { name: /League tools/i }));
+      fireEvent.click(screen.getByRole('menuitem', { name: /Upload Whiteboard/i }));
+      expect(mockOpenRecordMatch).toHaveBeenCalledWith({ initialMode: 'whiteboard' });
     });
   });
 

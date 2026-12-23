@@ -29,6 +29,8 @@ interface WhiteboardResultsCardProps {
   /** YYYY-MM-DD, the day these matches were played (defaults to today). */
   initialDate: string;
   roster: string[];
+  /** Optional callback fired after matches are logged successfully. */
+  onLogged?: (count: number, date: string) => void;
 }
 
 function toEditable(m: WhiteboardMatch): EditableMatch {
@@ -76,7 +78,7 @@ interface MatchIssue {
  * score. Unplayed matchups (teams with no scores on the board) are shown
  * clearly as skipped and never logged unless ticked as played.
  */
-export function WhiteboardResultsCard({ matches, initialDate, roster }: WhiteboardResultsCardProps) {
+export function WhiteboardResultsCard({ matches, initialDate, roster, onLogged }: WhiteboardResultsCardProps) {
   const [date, setDate] = useState(initialDate);
   const [editable, setEditable] = useState<EditableMatch[]>(() => matches.map(toEditable));
   const [activeRoster, setActiveRoster] = useState<string[]>(() => roster);
@@ -237,7 +239,9 @@ export function WhiteboardResultsCard({ matches, initialDate, roster }: Whiteboa
       if (!response.ok) {
         throw new Error(data.error || 'Failed to log matches');
       }
-      setLoggedCount(data.logged?.length ?? loggable.length);
+      const count = data.logged?.length ?? loggable.length;
+      setLoggedCount(count);
+      onLogged?.(count, date);
     } catch (error) {
       console.error('Failed to log whiteboard matches:', error);
       setLogError(error instanceof Error ? error.message : 'Failed to log matches');

@@ -1,11 +1,13 @@
 'use client';
 
+import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
-import { Bot, User, ThumbsUp, ThumbsDown, FileText, Users, TrendingUp, Gavel, ClipboardList } from 'lucide-react';
+import { Bot, User, ThumbsUp, ThumbsDown, FileText, Users, TrendingUp, Gavel, ClipboardList, ZoomIn } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Textarea } from '../ui/textarea';
 import { WhiteboardResultsCard } from '../WhiteboardResultsCard';
+import { WhiteboardPhotoLightbox } from '../record-match/WhiteboardPhotoLightbox';
 import { WhiteboardMatch } from '../../lib/whiteboard';
 import { MatchResultsResponse, TeamGrouping } from '../../lib/types';
 import {
@@ -65,6 +67,8 @@ export function ChatBotMessageList({
   onOpenFeedback: (messageIndex: number, type: 'positive' | 'negative') => void;
   messagesEndRef: React.RefObject<HTMLDivElement | null>;
 }) {
+  const [enlargedImage, setEnlargedImage] = useState<string | null>(null);
+
   return (
     <div className="flex-1 overflow-y-auto p-4 space-y-4">
       {messages.length === 0 && (
@@ -99,11 +103,21 @@ export function ChatBotMessageList({
 
                 {message.imagePreview && (
                   <div className="mt-2">
-                    <img
-                      src={message.imagePreview}
-                      alt="Uploaded preview"
-                      className="w-32 h-32 object-cover rounded-lg border border-gray-200"
-                    />
+                    <button
+                      type="button"
+                      onClick={() => setEnlargedImage(message.imagePreview!)}
+                      aria-label="Enlarge uploaded whiteboard"
+                      className="group relative rounded-lg overflow-hidden border border-gray-200 cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                    >
+                      <img
+                        src={message.imagePreview}
+                        alt="Uploaded preview"
+                        className="w-32 h-32 object-cover bg-white"
+                      />
+                      <span className="absolute bottom-1 right-1 inline-flex items-center justify-center rounded bg-[#191D23]/75 p-0.5 text-white group-hover:bg-[#1D4ED8] transition-colors">
+                        <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+                      </span>
+                    </button>
                   </div>
                 )}
 
@@ -297,6 +311,11 @@ export function ChatBotMessageList({
         </div>
       )}
       <div ref={messagesEndRef} />
+      <WhiteboardPhotoLightbox
+        isOpen={Boolean(enlargedImage)}
+        src={enlargedImage}
+        onClose={() => setEnlargedImage(null)}
+      />
     </div>
   );
 }
