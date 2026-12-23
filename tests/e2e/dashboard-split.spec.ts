@@ -92,17 +92,18 @@ test.describe('Dashboard Two-Column Split & Power Rankings', () => {
     await expect(howItWorksBtn).toBeVisible({ timeout: 30000 });
     await howItWorksBtn.click();
 
-    await expect(page.getByRole('heading', { name: /How League Power Rankings Work/i })).toBeVisible();
-    await expect(page.getByText(/Scored Games vs\. Unscored Games/i)).toBeVisible();
-    await expect(page.getByText(/Up to 2\.0x Multiplier/i)).toBeVisible();
-    await expect(page.getByText(/50\+ games/i)).toBeVisible();
-    await expect(page.getByText(/at least 1 game per month/i)).toBeVisible();
+    const dialog = page.getByRole('dialog', { name: /How League Power Rankings Work/i });
+    await expect(dialog.getByRole('heading', { name: /How League Power Rankings Work/i })).toBeVisible();
+    await expect(dialog.getByText(/Scored Games vs\. Unscored Games/i)).toBeVisible();
+    await expect(dialog.getByText(/Up to 2\.0x Multiplier/i)).toBeVisible();
+    await expect(dialog.getByText(/50\+ games/i)).toBeVisible();
+    await expect(dialog.getByText(/at least 1 game per month/i)).toBeVisible();
 
-    const closeBtn = page.getByRole('button', { name: /got it, close/i });
+    const closeBtn = dialog.getByRole('button', { name: /got it, close/i });
     await expect(closeBtn).toBeVisible();
     await closeBtn.click();
 
-    await expect(page.getByRole('heading', { name: /How League Power Rankings Work/i })).not.toBeVisible();
+    await expect(dialog).not.toBeVisible();
   });
 
   test('enforces 50-game and monthly standings qualification with Show All badges', async ({ page }) => {
