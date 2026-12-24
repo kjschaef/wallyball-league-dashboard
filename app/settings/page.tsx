@@ -3,10 +3,12 @@
 import { useState, useEffect } from 'react';
 import { Check } from 'lucide-react';
 import { useAdmin } from '../components/AdminProvider';
+import { SmsRemindersSettingsCard } from '../components/SmsRemindersSettingsCard';
 import {
   DAYS_OF_WEEK,
   DEFAULT_GAME_TIME_RANGE,
   DEFAULT_SIGNUP_SETTINGS,
+  DEFAULT_SMS_SETTINGS,
   isValidGameTimeRange,
   normalizeDayGameTimes,
   normalizeTimeInputValue,
@@ -22,12 +24,18 @@ interface Settings {
   signupCloseTime: string;
   availableDays: string[];
   dayGameTimes: NormalizedDayGameTimes;
+  smsRemindersEnabled: boolean;
+  smsRemindersDayOfWeek: number;
+  smsRemindersTime: string;
 }
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<Settings>({
     ...DEFAULT_SIGNUP_SETTINGS,
     dayGameTimes: normalizeDayGameTimes(DEFAULT_SIGNUP_SETTINGS.dayGameTimes),
+    smsRemindersEnabled: DEFAULT_SMS_SETTINGS.smsRemindersEnabled,
+    smsRemindersDayOfWeek: DEFAULT_SMS_SETTINGS.smsRemindersDayOfWeek,
+    smsRemindersTime: DEFAULT_SMS_SETTINGS.smsRemindersTime,
   });
   const [adminPassword, setAdminPassword] = useState('');
 
@@ -55,6 +63,12 @@ export default function SettingsPage() {
             ),
             availableDays: Array.isArray(data.availableDays) ? data.availableDays : DEFAULT_SIGNUP_SETTINGS.availableDays,
             dayGameTimes: normalizeDayGameTimes(data.dayGameTimes),
+            smsRemindersEnabled: data.smsRemindersEnabled ?? DEFAULT_SMS_SETTINGS.smsRemindersEnabled,
+            smsRemindersDayOfWeek: data.smsRemindersDayOfWeek ?? DEFAULT_SMS_SETTINGS.smsRemindersDayOfWeek,
+            smsRemindersTime: normalizeTimeInputValue(
+              data.smsRemindersTime,
+              DEFAULT_SMS_SETTINGS.smsRemindersTime,
+            ),
           });
         }
       } catch (error) {
@@ -102,6 +116,10 @@ export default function SettingsPage() {
       payload.signupCloseTime = normalizeTimeInputValue(
         payload.signupCloseTime,
         DEFAULT_SIGNUP_SETTINGS.signupCloseTime
+      );
+      payload.smsRemindersTime = normalizeTimeInputValue(
+        payload.smsRemindersTime,
+        DEFAULT_SMS_SETTINGS.smsRemindersTime,
       );
       if (adminPassword) {
         payload.adminPassword = adminPassword;
@@ -360,6 +378,21 @@ export default function SettingsPage() {
           )}
         </div>
       </div>
+
+      <SmsRemindersSettingsCard
+        smsRemindersEnabled={settings.smsRemindersEnabled}
+        smsRemindersDayOfWeek={settings.smsRemindersDayOfWeek}
+        smsRemindersTime={settings.smsRemindersTime}
+        onEnabledChange={(smsRemindersEnabled) =>
+          setSettings((prev) => ({ ...prev, smsRemindersEnabled }))
+        }
+        onDayChange={(smsRemindersDayOfWeek) =>
+          setSettings((prev) => ({ ...prev, smsRemindersDayOfWeek }))
+        }
+        onTimeChange={(smsRemindersTime) =>
+          setSettings((prev) => ({ ...prev, smsRemindersTime }))
+        }
+      />
 
       <div className="varsity-card p-5 sm:p-6 space-y-4">
         <h2 className="font-display text-xl font-extrabold text-[#191D23] pb-2 border-b border-[#E5DEC9]">

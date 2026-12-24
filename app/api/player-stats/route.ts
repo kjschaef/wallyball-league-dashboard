@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { neon } from '@neondatabase/serverless';
 import { calculatePlayerStats } from '../../lib/stats';
+import { isAdminRequest } from '../../lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,8 +51,13 @@ export async function GET(request: Request) {
     }
 
     const playerStats = await calculatePlayerStats(allPlayers, allMatches, sql, seasonParam, seasonData);
+    const isAdmin = await isAdminRequest();
+    const sanitizedStats = playerStats.map((stat) => ({
+      ...stat,
+      phoneNumber: isAdmin ? (stat.phoneNumber ?? null) : null,
+    }));
 
-    return NextResponse.json(playerStats);
+    return NextResponse.json(sanitizedStats);
   } catch (error) {
     console.error('Error fetching player stats:', error);
     return NextResponse.json(

@@ -1,4 +1,17 @@
 import { scryptSync, randomBytes, timingSafeEqual } from 'crypto';
+import { cookies } from 'next/headers';
+
+/**
+ * Returns true if the current request carries a valid admin_token cookie.
+ */
+export async function isAdminRequest(): Promise<boolean> {
+  try {
+    const cookieStore = await cookies();
+    return cookieStore?.get('admin_token')?.value === 'true';
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Hashes a password using scrypt.
