@@ -5,6 +5,7 @@ import {
   DAYS_OF_WEEK,
   DEFAULT_DAY_GAME_TIMES,
   DEFAULT_SIGNUP_SETTINGS,
+  DEFAULT_SMS_SETTINGS,
   isValidGameTimeRange,
   isValidTimeInput,
   normalizeDayGameTimes,
@@ -55,11 +56,24 @@ export async function GET() {
         ),
         availableDays: parseAvailableDays(settings[0].available_days),
         dayGameTimes: parseDayGameTimes(settings[0].day_game_times),
+        smsRemindersEnabled:
+          settings[0].sms_reminders_enabled ?? DEFAULT_SMS_SETTINGS.smsRemindersEnabled,
+        smsRemindersDayOfWeek:
+          settings[0].sms_reminders_day_of_week ?? DEFAULT_SMS_SETTINGS.smsRemindersDayOfWeek,
+        smsRemindersTime: normalizeTimeInputValue(
+          settings[0].sms_reminders_time,
+          DEFAULT_SMS_SETTINGS.smsRemindersTime,
+        ),
       });
     }
     
     // Defaults matching our schema
-    return NextResponse.json(DEFAULT_SIGNUP_SETTINGS);
+    return NextResponse.json({
+      ...DEFAULT_SIGNUP_SETTINGS,
+      smsRemindersEnabled: DEFAULT_SMS_SETTINGS.smsRemindersEnabled,
+      smsRemindersDayOfWeek: DEFAULT_SMS_SETTINGS.smsRemindersDayOfWeek,
+      smsRemindersTime: DEFAULT_SMS_SETTINGS.smsRemindersTime,
+    });
   } catch (error) {
     console.error('Error fetching settings:', error);
     return NextResponse.json(
@@ -87,6 +101,14 @@ export async function PUT(request: Request) {
       body.signupCloseTime,
       DEFAULT_SIGNUP_SETTINGS.signupCloseTime,
     );
+    const normalizedRemindersTime = normalizeTimeInputValue(
+      body.smsRemindersTime,
+      DEFAULT_SMS_SETTINGS.smsRemindersTime,
+    );
+    const updateRemindersTime =
+      body.smsRemindersTime !== undefined && body.smsRemindersTime !== null
+        ? normalizedRemindersTime
+        : null;
 
     let dayGameTimesJson: string | null = null;
     if (body.dayGameTimes !== undefined && body.dayGameTimes !== null) {
@@ -139,7 +161,10 @@ export async function PUT(request: Request) {
             signup_close_time = COALESCE(${normalizedCloseTime}, signup_close_time),
             available_days = COALESCE(${JSON.stringify(body.availableDays)}, available_days),
             day_game_times = COALESCE(${dayGameTimesJson}, day_game_times),
-            admin_password_hash = COALESCE(${hashedPassword}, admin_password_hash)
+            admin_password_hash = COALESCE(${hashedPassword}, admin_password_hash),
+            sms_reminders_enabled = COALESCE(${body.smsRemindersEnabled ?? null}, sms_reminders_enabled),
+            sms_reminders_day_of_week = COALESCE(${body.smsRemindersDayOfWeek ?? null}, sms_reminders_day_of_week),
+            sms_reminders_time = COALESCE(${updateRemindersTime}, sms_reminders_time)
           WHERE id = ${existing[0].id}
         `;
       } catch (error) {
@@ -159,7 +184,10 @@ export async function PUT(request: Request) {
               signup_close_day_of_week = COALESCE(${body.signupCloseDayOfWeek}, signup_close_day_of_week),
               signup_close_time = COALESCE(${normalizedCloseTime}, signup_close_time),
               available_days = COALESCE(${JSON.stringify(body.availableDays)}, available_days),
-              admin_password_hash = COALESCE(${hashedPassword}, admin_password_hash)
+              admin_password_hash = COALESCE(${hashedPassword}, admin_password_hash),
+              sms_reminders_enabled = COALESCE(${body.smsRemindersEnabled ?? null}, sms_reminders_enabled),
+              sms_reminders_day_of_week = COALESCE(${body.smsRemindersDayOfWeek ?? null}, sms_reminders_day_of_week),
+              sms_reminders_time = COALESCE(${updateRemindersTime}, sms_reminders_time)
             WHERE id = ${existing[0].id}
           `;
         } else {
@@ -169,7 +197,18 @@ export async function PUT(request: Request) {
     } else {
       try {
         await sql`
-          INSERT INTO site_settings (signup_open_day_of_week, signup_open_time, signup_close_day_of_week, signup_close_time, available_days, day_game_times, admin_password_hash)
+          INSERT INTO site_settings (
+            signup_open_day_of_week,
+            signup_open_time,
+            signup_close_day_of_week,
+            signup_close_time,
+            available_days,
+            day_game_times,
+            admin_password_hash,
+            sms_reminders_enabled,
+            sms_reminders_day_of_week,
+            sms_reminders_time
+          )
           VALUES (
             ${body.signupOpenDayOfWeek ?? 0}, 
             ${normalizedOpenTime}, 
@@ -177,7 +216,10 @@ export async function PUT(request: Request) {
             ${normalizedCloseTime},
             ${JSON.stringify(body.availableDays || DEFAULT_SIGNUP_SETTINGS.availableDays)},
             ${dayGameTimesJson ?? JSON.stringify(DEFAULT_DAY_GAME_TIMES)},
-            ${hashedPassword}
+            ${hashedPassword},
+            ${body.smsRemindersEnabled ?? DEFAULT_SMS_SETTINGS.smsRemindersEnabled},
+            ${body.smsRemindersDayOfWeek ?? DEFAULT_SMS_SETTINGS.smsRemindersDayOfWeek},
+            ${normalizedRemindersTime}
           )
         `;
       } catch (error) {
@@ -190,14 +232,27 @@ export async function PUT(request: Request) {
           }
 
           await sql`
-            INSERT INTO site_settings (signup_open_day_of_week, signup_open_time, signup_close_day_of_week, signup_close_time, available_days, admin_password_hash)
+            INSERT INTO site_settings (
+              signup_open_day_of_week,
+              signup_open_time,
+              signup_close_day_of_week,
+              signup_close_time,
+              available_days,
+              admin_password_hash,
+              sms_reminders_enabled,
+              sms_reminders_day_of_week,
+              sms_reminders_time
+            )
             VALUES (
               ${body.signupOpenDayOfWeek ?? 0}, 
               ${normalizedOpenTime}, 
               ${body.signupCloseDayOfWeek ?? 0}, 
               ${normalizedCloseTime},
               ${JSON.stringify(body.availableDays || DEFAULT_SIGNUP_SETTINGS.availableDays)},
-              ${hashedPassword}
+              ${hashedPassword},
+              ${body.smsRemindersEnabled ?? DEFAULT_SMS_SETTINGS.smsRemindersEnabled},
+              ${body.smsRemindersDayOfWeek ?? DEFAULT_SMS_SETTINGS.smsRemindersDayOfWeek},
+              ${normalizedRemindersTime}
             )
           `;
         } else {

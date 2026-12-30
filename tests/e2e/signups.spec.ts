@@ -31,6 +31,13 @@ test.describe('Signups Flow', () => {
       
       const outButton = page.getByRole('button', { name: 'Out This Week' });
       await expect(outButton).toBeVisible();
+
+      const noResponseHeading = page.getByRole('heading', { name: /No Response/i });
+      await expect(noResponseHeading).toBeVisible();
+      const sendSmsButton = page.getByRole('button', { name: /Send SMS Reminders/i });
+      if ((await noResponseHeading.textContent())?.includes('(0)') === false) {
+        await expect(sendSmsButton).toBeVisible();
+      }
       
       // If there are upcoming dates available, verify 'Sign Up' or 'Join Waitlist' button exists
       // as there may be multiple cards we use .first()

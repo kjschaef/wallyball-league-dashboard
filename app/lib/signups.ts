@@ -43,6 +43,10 @@ export interface SignupSettings {
   signupCloseTime: string;
   availableDays: string[];
   dayGameTimes?: DayGameTimes;
+  smsRemindersEnabled?: boolean;
+  smsRemindersDayOfWeek?: number;
+  smsRemindersTime?: string;
+  smsLastReminderWeek?: string | null;
 }
 
 export const DEFAULT_SIGNUP_SETTINGS: SignupSettings = {
@@ -53,6 +57,36 @@ export const DEFAULT_SIGNUP_SETTINGS: SignupSettings = {
   availableDays: ['Monday', 'Tuesday', 'Thursday'],
   dayGameTimes: DEFAULT_DAY_GAME_TIMES,
 };
+
+export const DEFAULT_SMS_SETTINGS = {
+  smsRemindersEnabled: false,
+  smsRemindersDayOfWeek: 3,
+  smsRemindersTime: '12:00',
+  smsLastReminderWeek: null as string | null,
+};
+
+export type SignupSettingsRow = {
+  signup_open_day_of_week: number | null;
+  signup_open_time: string | null;
+  signup_close_day_of_week: number | null;
+  signup_close_time: string | null;
+  available_days: string | null;
+};
+
+export function buildSignupSettings(settingsRows: SignupSettingsRow[]): SignupSettings {
+  if (settingsRows.length === 0) {
+    return DEFAULT_SIGNUP_SETTINGS;
+  }
+
+  const row = settingsRows[0];
+  return {
+    signupOpenDayOfWeek: row.signup_open_day_of_week ?? DEFAULT_SIGNUP_SETTINGS.signupOpenDayOfWeek,
+    signupOpenTime: row.signup_open_time ?? DEFAULT_SIGNUP_SETTINGS.signupOpenTime,
+    signupCloseDayOfWeek: row.signup_close_day_of_week ?? DEFAULT_SIGNUP_SETTINGS.signupCloseDayOfWeek,
+    signupCloseTime: row.signup_close_time ?? DEFAULT_SIGNUP_SETTINGS.signupCloseTime,
+    availableDays: parseAvailableDays(row.available_days),
+  };
+}
 
 export function parseAvailableDays(rawAvailableDays: string | null | undefined): string[] {
   if (!rawAvailableDays) {
@@ -385,9 +419,13 @@ export interface PlayerLike {
   id: number;
   name: string;
   lastGameDate?: string | null;
-  isActive?: boolean;
+  isActive?: boolean | null;
   deletedAt?: string | null;
   matches?: Array<{ date: string }>;
+  phone_number?: string | null;
+  phoneNumber?: string | null;
+  sms_opt_in?: boolean | null;
+  smsOptIn?: boolean | null;
 }
 
 export interface SignupLike {

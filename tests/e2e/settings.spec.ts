@@ -12,7 +12,16 @@ test.describe('Settings Flow', () => {
 
     // Check for sections
     await expect(page.getByRole('heading', { name: 'Signup Configuration' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'SMS Reminders Configuration' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Admin Controls' })).toBeVisible();
+
+    const smsToggle = page.getByLabel('Enable Automatic Weekly SMS Reminders');
+    await expect(smsToggle).toBeVisible();
+    if (!(await smsToggle.isChecked())) {
+      await smsToggle.check();
+      await expect(page.getByLabel('Send Reminders On')).toBeVisible();
+      await expect(page.getByLabel('Send Reminders Time (EST)')).toBeVisible();
+    }
 
     // 1. Toggle an available day (e.g. Wednesday)
     const wednesdayBtn = page.getByRole('button', { name: 'Wednesday' });

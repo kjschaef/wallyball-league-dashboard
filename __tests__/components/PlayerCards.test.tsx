@@ -313,4 +313,127 @@ describe('PlayerCards', () => {
       })
     );
   });
+
+  it('renders SMS opt-in indicator and submits phoneNumber and smsOptIn from Edit Player dialog', async () => {
+    global.fetch = jest.fn().mockImplementation((url: RequestInfo) => {
+      const requestUrl = String(url);
+      if (requestUrl === '/api/player-stats') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => [
+            {
+              id: 1,
+              name: 'Active Alice',
+              yearsPlayed: 2,
+              record: { wins: 10, losses: 5, totalGames: 15 },
+              winPercentage: 66.7,
+              totalPlayingTime: 20,
+              lastGameDate: new Date().toISOString(),
+              isActive: true,
+              phoneNumber: '+15551234567',
+              smsOptIn: true,
+            },
+          ],
+        } as Response);
+      }
+      if (requestUrl === '/api/players') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ id: 1, name: 'Active Alice' }),
+        } as Response);
+      }
+      if (requestUrl === '/api/auth/check') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ isAdmin: true }),
+        } as Response);
+      }
+      return Promise.resolve({ ok: false, status: 404, json: async () => ({}) } as Response);
+    });
+
+    await act(async () => {
+      render(
+        <QueryClientProvider client={queryClient}>
+          <AdminProvider>
+            <PlayerCards />
+          </AdminProvider>
+        </QueryClientProvider>
+      );
+    });
+
+    expect(await screen.findByLabelText('SMS Reminders Opted-In')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /edit player/i }));
+
+    const phoneInput = await screen.findByLabelText('Phone Number');
+    const optInCheckbox = screen.getByLabelText('Opt in to weekly SMS RSVP reminders');
+    expect(phoneInput).toHaveValue('+15551234567');
+    expect(optInCheckbox).toBeChecked();
+
+    fireEvent.change(phoneInput, { target: { value: '5559876543' } });
+    fireEvent.click(optInCheckbox);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+    });
+
+    const putCall = (global.fetch as jest.Mock).mock.calls.find(
+      ([url, opts]) => url === '/api/players' && opts?.method === 'PUT'
+    );
+    expect(putCall).toBeDefined();
+    expect(JSON.parse(putCall[1].body as string)).toEqual({
+      id: 1,
+      name: 'Active Alice',
+      startYear: new Date().getFullYear() - 2,
+      phoneNumber: '5559876543',
+      smsOptIn: false,
+      isActive: true,
+    });
+  });
+
+  it('hides Edit controls when unauthenticated while showing the SMS badge without leaking phone numbers', async () => {
+    global.fetch = jest.fn().mockImplementation((url: RequestInfo) => {
+      const requestUrl = String(url);
+      if (requestUrl === '/api/player-stats') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => [
+            {
+              id: 1,
+              name: 'Active Alice',
+              yearsPlayed: 2,
+              record: { wins: 10, losses: 5, totalGames: 15 },
+              winPercentage: 66.7,
+              totalPlayingTime: 20,
+              lastGameDate: new Date().toISOString(),
+              isActive: true,
+              phoneNumber: null,
+              smsOptIn: true,
+            },
+          ],
+        } as Response);
+      }
+      if (requestUrl === '/api/auth/check') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ isAdmin: false }),
+        } as Response);
+      }
+      return Promise.resolve({ ok: false, status: 404, json: async () => ({}) } as Response);
+    });
+
+    await act(async () => {
+      render(
+        <QueryClientProvider client={queryClient}>
+          <AdminProvider>
+            <PlayerCards />
+          </AdminProvider>
+        </QueryClientProvider>
+      );
+    });
+
+    expect(await screen.findByText('Active Alice')).toBeInTheDocument();
+    expect(screen.getByLabelText('SMS Reminders Opted-In')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /edit player/i })).not.toBeInTheDocument();
+  });
 });

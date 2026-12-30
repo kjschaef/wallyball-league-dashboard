@@ -18,6 +18,9 @@ describe('SettingsPage', () => {
             signupCloseDayOfWeek: 0,
             signupCloseTime: '16:00:59',
             availableDays: ['Monday', 'Tuesday', 'Thursday'],
+            smsRemindersEnabled: false,
+            smsRemindersDayOfWeek: 3,
+            smsRemindersTime: '12:00:00',
           }),
         } as Response);
       }
@@ -79,6 +82,36 @@ describe('SettingsPage', () => {
       endTime: '08:30',
     });
     expect(await screen.findByText('Settings saved successfully!')).toBeInTheDocument();
+  });
+
+  it('toggles SMS Reminders Configuration and saves schedule fields', async () => {
+    await act(async () => { render(<SettingsPage />); });
+
+    expect(await screen.findByText('SMS Reminders Configuration')).toBeInTheDocument();
+    const toggle = screen.getByLabelText('Enable Automatic Weekly SMS Reminders');
+    expect(toggle).not.toBeChecked();
+    expect(screen.queryByLabelText('Send Reminders On')).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(toggle).toBeChecked();
+
+    const daySelect = screen.getByLabelText('Send Reminders On');
+    const timeInput = screen.getByLabelText('Send Reminders Time (EST)');
+    fireEvent.change(daySelect, { target: { value: '4' } });
+    fireEvent.change(timeInput, { target: { value: '14:30' } });
+
+    fireEvent.click(screen.getByText('Save All Settings'));
+
+    await waitFor(() => {
+      const putCall = (global.fetch as jest.Mock).mock.calls.find(
+        ([url, opts]) => url === '/api/settings' && opts?.method === 'PUT'
+      );
+      expect(putCall).toBeDefined();
+      const body = JSON.parse(putCall[1].body as string);
+      expect(body.smsRemindersEnabled).toBe(true);
+      expect(body.smsRemindersDayOfWeek).toBe(4);
+      expect(body.smsRemindersTime).toBe('14:30');
+    });
   });
 
   it('displays custom game times from GET /api/settings and toggles inputs with available days', async () => {

@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { getDatabase } from '../../../../db/config';
 import { players, matches, weeklySignups, weeklyUnavailable } from '../../../../db/schema';
-import { eq, or, and, isNull } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
+import { parseOptionalPhoneInput } from '../../../lib/twilio';
+import { isAdminRequest } from '../../../lib/auth';
 
 export async function GET(
   request: Request,
@@ -71,10 +72,13 @@ export async function GET(
     );
     const totalMatchTime = processedMatches.length * 40; // Estimate 40 minutes per match
     
+    const isAdmin = await isAdminRequest();
     const playerWithStats = {
       id: player[0].id,
       name: player[0].name,
       startYear: player[0].startYear,
+      phoneNumber: isAdmin ? (player[0].phoneNumber ?? null) : null,
+      smsOptIn: Boolean(player[0].smsOptIn),
       createdAt: player[0].createdAt?.toISOString() || null,
       matches: processedMatches,
       stats: {
@@ -102,10 +106,8 @@ export async function PUT(
   const db = getDatabase();
   const resolvedParams = await params;
   const playerId = parseInt(resolvedParams.id);
-  const cookieStore = await cookies();
-  const isAdmin = cookieStore.get('admin_token')?.value === 'true';
 
-  if (!isAdmin) {
+  if (!(await isAdminRequest())) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   
@@ -127,6 +129,11 @@ export async function PUT(
       );
     }
 
+    const phoneResult = parseOptionalPhoneInput(body.phoneNumber);
+    if (!phoneResult.ok) {
+      return NextResponse.json({ error: phoneResult.error }, { status: 400 });
+    }
+
     // Check if player exists and is active
     const existingPlayer = await db.select().from(players).where(and(eq(players.id, playerId), isNull(players.deletedAt))).limit(1);
     
@@ -142,7 +149,9 @@ export async function PUT(
       .update(players)
       .set({
         name: body.name?.trim() || existingPlayer[0].name,
-        startYear: body.startYear !== undefined ? body.startYear : existingPlayer[0].startYear
+        startYear: body.startYear !== undefined ? body.startYear : existingPlayer[0].startYear,
+        phoneNumber: phoneResult.value !== undefined ? phoneResult.value : existingPlayer[0].phoneNumber,
+        smsOptIn: body.smsOptIn !== undefined ? Boolean(body.smsOptIn) : existingPlayer[0].smsOptIn,
       })
       .where(and(eq(players.id, playerId), isNull(players.deletedAt)))
       .returning();
@@ -164,10 +173,8 @@ export async function DELETE(
   const db = getDatabase();
   const resolvedParams = await params;
   const playerId = parseInt(resolvedParams.id);
-  const cookieStore = await cookies();
-  const isAdmin = cookieStore.get('admin_token')?.value === 'true';
 
-  if (!isAdmin) {
+  if (!(await isAdminRequest())) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
