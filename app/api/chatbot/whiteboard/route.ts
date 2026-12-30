@@ -60,11 +60,13 @@ export async function POST(request: NextRequest) {
     } catch (error) {
       console.error('Failed to load roster for whiteboard parse:', error);
     }
-    if (playerNamesStr) {
+    // Fall back to client-supplied names only when the DB roster is unavailable/empty,
+    // so inactive or deleted historical players are not re-introduced into matching.
+    if (roster.length === 0 && playerNamesStr) {
       try {
         const parsed = JSON.parse(playerNamesStr);
         if (Array.isArray(parsed)) {
-          const existingLower = new Set(roster.map((r) => r.toLowerCase()));
+          const existingLower = new Set<string>();
           for (const n of parsed) {
             if (typeof n === 'string' && n.trim() && !existingLower.has(n.trim().toLowerCase())) {
               roster.push(n.trim());

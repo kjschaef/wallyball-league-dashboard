@@ -374,5 +374,86 @@ describe('Whiteboard API routes', () => {
       expect(okData.logged).toHaveLength(3);
       expect(mockSql).toHaveBeenCalledTimes(1 + 1 + 3 + 7);
     });
+
+    it('keeps active DB roster without merging inactive client playerNames and resolves Hod to Chris Hodnett', async () => {
+      mockSql.mockResolvedValueOnce([
+        { name: 'Chris Hodnett' },
+        { name: 'Nate King' },
+        { name: 'Mark Cathy' },
+      ]);
+      mockAnalyzeWhiteboardScores.mockResolvedValueOnce({
+        matches: [
+          {
+            matchNumber: 1,
+            teamOne: { players: ['Hod', 'Nate'] },
+            teamTwo: { players: ['Mark'] },
+            games: [{ teamOneScore: 11, teamTwoScore: 7 }],
+            played: true,
+          },
+        ],
+      });
+
+      const parseReq = {
+        headers: new Headers(),
+        formData: async () => ({
+          get: (key: string) => {
+            if (key === 'image') return mockImageFile;
+            if (key === 'playerNames') {
+              return JSON.stringify(['Chris Hodnett', 'Rod Smith', 'Ben H.']);
+            }
+            return null;
+          },
+        }),
+      } as unknown as NextRequest;
+
+      const parseRes = await parsePOST(parseReq);
+      const parseData = await parseRes.json();
+
+      expect(parseRes.status).toBe(200);
+      expect(mockAnalyzeWhiteboardScores).toHaveBeenCalledWith(expect.any(Buffer), [
+        'Chris Hodnett',
+        'Nate King',
+        'Mark Cathy',
+      ]);
+      expect(parseData.additionalData.matches[0].teamOne.players[0]).toEqual({
+        raw: 'Hod',
+        matched: 'Chris Hodnett',
+        confidence: 'fuzzy',
+        candidates: [],
+      });
+
+      mockSql.mockReset();
+      mockSql
+        .mockResolvedValueOnce([
+          { id: 54, name: 'Chris Hodnett', is_active: true, deleted_at: null },
+          { id: 1, name: 'Nate King', is_active: true, deleted_at: null },
+          { id: 5, name: 'Mark Cathy', is_active: true, deleted_at: null },
+          { id: 99, name: 'Rod Smith', is_active: false, deleted_at: null },
+        ])
+        .mockResolvedValueOnce([{ id: 901 }])
+        .mockResolvedValue([]);
+
+      const logReq = {
+        headers: new Headers(),
+        json: async () => ({
+          date: '2026-10-23',
+          matches: [
+            {
+              teamOnePlayers: ['Hod', 'Nate'],
+              teamTwoPlayers: ['Mark'],
+              games: [{ teamOneScore: 11, teamTwoScore: 7 }],
+            },
+          ],
+        }),
+      } as unknown as NextRequest;
+
+      const logRes = await logPOST(logReq);
+      const logData = await logRes.json();
+
+      expect(logRes.status).toBe(201);
+      expect(logData.logged).toEqual([
+        { id: 901, teamOneGamesWon: 1, teamTwoGamesWon: 0, gameCount: 1 },
+      ]);
+    });
   });
 });

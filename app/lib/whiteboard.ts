@@ -101,15 +101,29 @@ function normalizeName(name: string): string {
     .replace(/\s+/g, ' ');
 }
 
+function stripDots(token: string): string {
+  return token.replace(/\./g, '');
+}
+
+function nameTokens(name: string): string[] {
+  const norm = normalizeName(name);
+  return norm ? norm.split(' ') : [];
+}
+
 /** First token of a name ("Nate Smith" -> "nate"). */
 function firstToken(name: string): string {
-  return normalizeName(name).split(' ')[0];
+  return nameTokens(name)[0] ?? '';
+}
+
+/** Non-first tokens of a name ("Chris Hodnett" -> ["hodnett"]). */
+function otherTokens(name: string): string[] {
+  return nameTokens(name).slice(1);
 }
 
 /**
  * Match one handwritten name against the roster.
- * - exact: case-insensitive match on the full name or its first token.
- * - fuzzy: exactly one roster name within edit distance 2 (typo tolerance).
+ * - exact: unique case-insensitive match on full name, first token, or surname token.
+ * - fuzzy: unique close match (first + initial, token prefix, or guarded edit distance <= 2).
  * - ambiguous: two or more roster names plausibly match — never pick one.
  * - unknown: nothing close — the user must fix it.
  */
@@ -119,32 +133,106 @@ export function matchRosterName(raw: string, roster: string[]): MatchedPlayer {
     return { raw, matched: null, confidence: 'unknown', candidates: [] };
   }
 
-  const exact = roster.find(
-    (r) => normalizeName(r) === norm || firstToken(r) === norm
-  );
-  if (exact) {
-    return { raw, matched: exact, confidence: 'exact', candidates: [] };
+  // Tier 1: exact full-name match
+  const exactFull = roster.find((r) => normalizeName(r) === norm);
+  if (exactFull) {
+    return { raw, matched: exactFull, confidence: 'exact', candidates: [] };
   }
 
+  // Tier 2: exact first-name token match
+  const exactFirst = roster.filter((r) => firstToken(r) === norm);
+  if (exactFirst.length === 1) {
+    return { raw, matched: exactFirst[0], confidence: 'exact', candidates: [] };
+  }
+  if (exactFirst.length > 1) {
+    return { raw, matched: null, confidence: 'ambiguous', candidates: exactFirst };
+  }
+
+  // Tier 3: exact non-first token (surname) match
+  const exactOther = roster.filter((r) =>
+    otherTokens(r).some((t) => stripDots(t).length >= 2 && t === norm)
+  );
+  if (exactOther.length === 1) {
+    return { raw, matched: exactOther[0], confidence: 'exact', candidates: [] };
+  }
+  if (exactOther.length > 1) {
+    return { raw, matched: null, confidence: 'ambiguous', candidates: exactOther };
+  }
+
+  // Tier 3b: first name + single-letter last initial (e.g., "Chris H." or "Chris H")
+  const parts = norm.split(' ');
+  if (parts.length === 2 && stripDots(parts[1]).length === 1) {
+    const initial = stripDots(parts[1]);
+    const byInitial = roster.filter((r) => {
+      const tokens = nameTokens(r);
+      return (
+        tokens.length >= 2 &&
+        tokens[0] === parts[0] &&
+        tokens.slice(1).some((t) => stripDots(t).startsWith(initial))
+      );
+    });
+    if (byInitial.length === 1) {
+      return { raw, matched: byInitial[0], confidence: 'fuzzy', candidates: [] };
+    }
+    if (byInitial.length > 1) {
+      return { raw, matched: null, confidence: 'ambiguous', candidates: byInitial };
+    }
+  }
+
+  const normBase = stripDots(norm);
+  const isTokenPrefixMatch = (r: string): boolean => {
+    if (normBase.length < 3) return false;
+    return (
+      normalizeName(r).startsWith(normBase) ||
+      nameTokens(r).some((t) => stripDots(t).length >= 3 && t.startsWith(normBase))
+    );
+  };
+
+  // Tier 4: edit distance 1 combined with exact token-prefix matches so a 1-edit name
+  // (e.g., "Rod") never silently hijacks a prefix match (e.g., "Hod" -> "Chris Hodnett").
   const dist1 = roster.filter((r) => {
-    const full = normalizeName(r);
-    const first = firstToken(r);
-    return levenshtein(norm, full) === 1 || levenshtein(norm, first) === 1;
+    const full = stripDots(normalizeName(r));
+    const first = stripDots(firstToken(r));
+    return (
+      levenshtein(normBase, full) === 1 ||
+      levenshtein(normBase, first) === 1 ||
+      (normBase.length >= 4 &&
+        otherTokens(r).some((t) => {
+          const clean = stripDots(t);
+          return clean.length >= 3 && levenshtein(normBase, clean) === 1;
+        }))
+    );
   });
-  if (dist1.length === 1) {
-    return { raw, matched: dist1[0], confidence: 'fuzzy', candidates: [] };
+  if (dist1.length > 0) {
+    const combined = Array.from(new Set([...roster.filter(isTokenPrefixMatch), ...dist1]));
+    if (combined.length === 1) {
+      return { raw, matched: combined[0], confidence: 'fuzzy', candidates: [] };
+    }
+    return { raw, matched: null, confidence: 'ambiguous', candidates: combined };
   }
-  if (dist1.length > 1) {
-    return { raw, matched: null, confidence: 'ambiguous', candidates: dist1 };
-  }
+
+  // Tier 5: token prefix OR guarded edit distance <= 2
+  const matchesDist2 = (target: string): boolean => {
+    const cleanTarget = stripDots(target);
+    return (
+      levenshtein(normBase, cleanTarget) <= 2 &&
+      Math.max(normBase.length, cleanTarget.length) >= 4 &&
+      (normBase.length >= 4 || normBase[0] === cleanTarget[0])
+    );
+  };
 
   const close = roster.filter((r) => {
     const full = normalizeName(r);
     const first = firstToken(r);
     return (
-      levenshtein(norm, full) <= 2 ||
-      levenshtein(norm, first) <= 2 ||
-      (norm.length >= 3 && (full.startsWith(norm) || first.startsWith(norm)))
+      isTokenPrefixMatch(r) ||
+      matchesDist2(full) ||
+      matchesDist2(first) ||
+      (normBase.length >= 5 &&
+        otherTokens(r).some((t) => {
+          const clean = stripDots(t);
+          return clean.length >= 4 && levenshtein(normBase, clean) <= 2;
+        }))
     );
   });
 
