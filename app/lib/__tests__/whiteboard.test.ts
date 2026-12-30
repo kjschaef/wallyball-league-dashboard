@@ -62,7 +62,7 @@ describe('app/lib/whiteboard', () => {
     it('handles real whiteboard roster variations (Hod, Raily, Ambree, missing Austin)', () => {
       expect(matchRosterName('Hod', WHITEBOARD_ROSTER)).toEqual({
         raw: 'Hod',
-        matched: 'Hodnett',
+        matched: 'Chris Hodnett',
         confidence: 'fuzzy',
         candidates: [],
       });
@@ -88,10 +88,86 @@ describe('app/lib/whiteboard', () => {
       });
     });
 
+    it('matches surname tokens, prefixes, initials, and avoids short-name false ambiguity', () => {
+      const crowdedRoster = [
+        'Chris Hodnett',
+        'Hal',
+        'Joe',
+        'Bob',
+        'Tom',
+        'Todd',
+        'Cody',
+        'Joe Holt',
+        'Bob Hood',
+        'Chris Miller',
+      ];
+
+      expect(matchRosterName('Hod', crowdedRoster)).toEqual({
+        raw: 'Hod',
+        matched: 'Chris Hodnett',
+        confidence: 'fuzzy',
+        candidates: [],
+      });
+      expect(matchRosterName('• Hod', crowdedRoster)).toEqual({
+        raw: '• Hod',
+        matched: 'Chris Hodnett',
+        confidence: 'fuzzy',
+        candidates: [],
+      });
+      expect(matchRosterName('Hod.', crowdedRoster)).toEqual({
+        raw: 'Hod.',
+        matched: 'Chris Hodnett',
+        confidence: 'fuzzy',
+        candidates: [],
+      });
+      expect(matchRosterName('Hodnett', crowdedRoster)).toEqual({
+        raw: 'Hodnett',
+        matched: 'Chris Hodnett',
+        confidence: 'exact',
+        candidates: [],
+      });
+      expect(matchRosterName('Hodnet', crowdedRoster)).toEqual({
+        raw: 'Hodnet',
+        matched: 'Chris Hodnett',
+        confidence: 'fuzzy',
+        candidates: [],
+      });
+      expect(matchRosterName('Chris H.', ['Chris Hodnett', 'Chris Miller'])).toEqual({
+        raw: 'Chris H.',
+        matched: 'Chris Hodnett',
+        confidence: 'fuzzy',
+        candidates: [],
+      });
+      expect(matchRosterName('Chris H', ['Chris Hodnett', 'Chris Miller'])).toEqual({
+        raw: 'Chris H',
+        matched: 'Chris Hodnett',
+        confidence: 'fuzzy',
+        candidates: [],
+      });
+      expect(matchRosterName('Chris', ['Chris Hodnett', 'Chris Miller'])).toEqual({
+        raw: 'Chris',
+        matched: null,
+        confidence: 'ambiguous',
+        candidates: ['Chris Hodnett', 'Chris Miller'],
+      });
+      expect(matchRosterName('Hod', ['Chris Hodnett', 'Rod Smith'])).toEqual({
+        raw: 'Hod',
+        matched: null,
+        confidence: 'ambiguous',
+        candidates: ['Chris Hodnett', 'Rod Smith'],
+      });
+      expect(matchRosterName('Hod', ['Hodnett'])).toEqual({
+        raw: 'Hod',
+        matched: 'Hodnett',
+        confidence: 'fuzzy',
+        candidates: [],
+      });
+    });
+
     it('strips leading board markers and trailing separators while preserving trailing periods', () => {
       expect(matchRosterName('• Hod', WHITEBOARD_ROSTER)).toEqual({
         raw: '• Hod',
-        matched: 'Hodnett',
+        matched: 'Chris Hodnett',
         confidence: 'fuzzy',
         candidates: [],
       });

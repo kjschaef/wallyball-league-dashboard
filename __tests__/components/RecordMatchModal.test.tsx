@@ -149,7 +149,7 @@ describe('RecordMatchModal', () => {
     expect(screen.getByRole('tab', { name: /Match 3/i })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Nate King' })[0]).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByLabelText('Team 1 score for Game 1')).toHaveValue(5);
-    expect(screen.getByTestId('match-warning-box')).toHaveTextContent('"Hod" was read as "Hodnett"');
+    expect(screen.getByTestId('match-warning-box')).toHaveTextContent('"Hod" was read as "Chris Hodnett"');
 
     // Tapping uploaded whiteboard preview opens enlarged lightbox
     fireEvent.click(screen.getByRole('button', { name: 'Enlarge uploaded whiteboard' }));

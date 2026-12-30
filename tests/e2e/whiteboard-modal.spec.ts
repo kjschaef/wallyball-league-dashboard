@@ -111,7 +111,7 @@ test.describe('Whiteboard Modal Manual Review E2E', () => {
     await modal.getByTestId('modal-whiteboard-file-input').setInputFiles(fixture.filePath);
     await expect(modal.getByRole('tablist', { name: 'Whiteboard matches' })).toBeVisible();
     await expect(modal.getByRole('tab', { name: /Match 1/i })).toHaveAttribute('aria-selected', 'true');
-    await expect(modal.getByTestId('match-warning-box')).toContainText('"Hod" was read as "Hodnett"');
+    await expect(modal.getByTestId('match-warning-box')).toContainText('"Hod" was read as "Chris Hodnett"');
     await expect(modal.getByRole('spinbutton', { name: 'Team 1 score for Game 1', exact: true })).toHaveValue('5');
     await expect(modal.getByRole('heading', { name: 'Team One' })).toBeVisible();
 

@@ -5,7 +5,7 @@ export const WHITEBOARD_ROSTER: string[] = [
   'Nate King',
   'Ben Tenzer',
   'Keith Schaefer',
-  'Hodnett',
+  'Chris Hodnett',
   'Mark Cathy',
   'Vamsi Muktevi',
   'Seth Johnston',
@@ -82,7 +82,7 @@ export const WHITEBOARD_FIXTURES: WhiteboardFixture[] = [
     expectedLoggedMatches: [
       {
         teamOnePlayers: ['Nate King', 'Ben Tenzer', 'Keith Schaefer'],
-        teamTwoPlayers: ['Hodnett', 'Mark Cathy', 'Vamsi Muktevi'],
+        teamTwoPlayers: ['Chris Hodnett', 'Mark Cathy', 'Vamsi Muktevi'],
         games: [
           { teamOneScore: 5, teamTwoScore: 11 },
           { teamOneScore: 11, teamTwoScore: 6 },
@@ -93,7 +93,7 @@ export const WHITEBOARD_FIXTURES: WhiteboardFixture[] = [
       },
       {
         teamOnePlayers: ['Nate King', 'Mark Cathy', 'Vamsi Muktevi'],
-        teamTwoPlayers: ['Hodnett', 'Ben Tenzer', 'Keith Schaefer'],
+        teamTwoPlayers: ['Chris Hodnett', 'Ben Tenzer', 'Keith Schaefer'],
         games: [
           { teamOneScore: 7, teamTwoScore: 11 },
           { teamOneScore: 9, teamTwoScore: 11 },
@@ -103,13 +103,13 @@ export const WHITEBOARD_FIXTURES: WhiteboardFixture[] = [
       },
       {
         teamOnePlayers: ['Nate King', 'Mark Cathy', 'Keith Schaefer'],
-        teamTwoPlayers: ['Hodnett', 'Ben Tenzer', 'Vamsi Muktevi'],
+        teamTwoPlayers: ['Chris Hodnett', 'Ben Tenzer', 'Vamsi Muktevi'],
         games: [{ teamOneScore: 10, teamTwoScore: 12 }],
         teamOneGamesWon: 0,
         teamTwoGamesWon: 1,
       },
     ],
-    expectedFuzzyPlayers: [{ raw: 'Hod', matched: 'Hodnett' }],
+    expectedFuzzyPlayers: [{ raw: 'Hod', matched: 'Chris Hodnett' }],
   },
   {
     id: 'img-3921-2',
@@ -154,7 +154,7 @@ export const WHITEBOARD_FIXTURES: WhiteboardFixture[] = [
     expectedLoggedMatches: [
       {
         teamOnePlayers: ['Nate King', 'Vamsi Muktevi', 'Seth Johnston'],
-        teamTwoPlayers: ['Hodnett', 'Keith Schaefer', 'Zach Collins'],
+        teamTwoPlayers: ['Chris Hodnett', 'Keith Schaefer', 'Zach Collins'],
         games: [
           { teamOneScore: 11, teamTwoScore: 6 },
           { teamOneScore: 8, teamTwoScore: 11 },
@@ -165,7 +165,7 @@ export const WHITEBOARD_FIXTURES: WhiteboardFixture[] = [
       },
       {
         teamOnePlayers: ['Nate King', 'Keith Schaefer', 'Zach Collins'],
-        teamTwoPlayers: ['Hodnett', 'Vamsi Muktevi', 'Seth Johnston'],
+        teamTwoPlayers: ['Chris Hodnett', 'Vamsi Muktevi', 'Seth Johnston'],
         games: [
           { teamOneScore: 11, teamTwoScore: 6 },
           { teamOneScore: 10, teamTwoScore: 12 },
@@ -175,7 +175,7 @@ export const WHITEBOARD_FIXTURES: WhiteboardFixture[] = [
         teamTwoGamesWon: 2,
       },
     ],
-    expectedFuzzyPlayers: [{ raw: 'Hod', matched: 'Hodnett' }],
+    expectedFuzzyPlayers: [{ raw: 'Hod', matched: 'Chris Hodnett' }],
   },
   {
     id: 'img-4262',
@@ -219,7 +219,7 @@ export const WHITEBOARD_FIXTURES: WhiteboardFixture[] = [
     expectedTotalGames: 7,
     expectedLoggedMatches: [
       {
-        teamOnePlayers: ['Hodnett', 'Keith Schaefer', 'Ambree'],
+        teamOnePlayers: ['Chris Hodnett', 'Keith Schaefer', 'Ambree'],
         teamTwoPlayers: ['Reily', 'Zach Collins', 'Austin'],
         games: [
           { teamOneScore: 2, teamTwoScore: 11 },
@@ -231,7 +231,7 @@ export const WHITEBOARD_FIXTURES: WhiteboardFixture[] = [
         teamTwoGamesWon: 3,
       },
       {
-        teamOnePlayers: ['Hodnett', 'Zach Collins', 'Austin'],
+        teamOnePlayers: ['Chris Hodnett', 'Zach Collins', 'Austin'],
         teamTwoPlayers: ['Reily', 'Keith Schaefer', 'Ambree'],
         games: [
           { teamOneScore: 7, teamTwoScore: 0 },
@@ -241,7 +241,7 @@ export const WHITEBOARD_FIXTURES: WhiteboardFixture[] = [
         teamTwoGamesWon: 0,
       },
       {
-        teamOnePlayers: ['Hodnett', 'Zach Collins', 'Ambree'],
+        teamOnePlayers: ['Chris Hodnett', 'Zach Collins', 'Ambree'],
         teamTwoPlayers: ['Reily', 'Keith Schaefer', 'Austin'],
         games: [{ teamOneScore: 8, teamTwoScore: 11 }],
         teamOneGamesWon: 0,
@@ -249,7 +249,7 @@ export const WHITEBOARD_FIXTURES: WhiteboardFixture[] = [
       },
     ],
     expectedFuzzyPlayers: [
-      { raw: 'Hod', matched: 'Hodnett' },
+      { raw: 'Hod', matched: 'Chris Hodnett' },
       { raw: 'Raily', matched: 'Reily' },
     ],
   },
@@ -294,7 +294,7 @@ export const WHITEBOARD_FIXTURES: WhiteboardFixture[] = [
     expectedTotalGames: 6,
     expectedLoggedMatches: [
       {
-        teamOnePlayers: ['Hodnett', 'Mark Cathy', 'Zach Collins'],
+        teamOnePlayers: ['Chris Hodnett', 'Mark Cathy', 'Zach Collins'],
         teamTwoPlayers: ['Keith Schaefer', 'Austin', 'Seth Johnston'],
         games: [
           { teamOneScore: 11, teamTwoScore: 5 },
@@ -305,7 +305,7 @@ export const WHITEBOARD_FIXTURES: WhiteboardFixture[] = [
         teamTwoGamesWon: 1,
       },
       {
-        teamOnePlayers: ['Hodnett', 'Austin', 'Zach Collins'],
+        teamOnePlayers: ['Chris Hodnett', 'Austin', 'Zach Collins'],
         teamTwoPlayers: ['Keith Schaefer', 'Mark Cathy', 'Seth Johnston'],
         games: [
           { teamOneScore: 11, teamTwoScore: 9 },
@@ -315,14 +315,14 @@ export const WHITEBOARD_FIXTURES: WhiteboardFixture[] = [
         teamTwoGamesWon: 0,
       },
       {
-        teamOnePlayers: ['Hodnett', 'Keith Schaefer', 'Austin'],
+        teamOnePlayers: ['Chris Hodnett', 'Keith Schaefer', 'Austin'],
         teamTwoPlayers: ['Mark Cathy', 'Zach Collins', 'Seth Johnston'],
         games: [{ teamOneScore: 11, teamTwoScore: 8 }],
         teamOneGamesWon: 1,
         teamTwoGamesWon: 0,
       },
     ],
-    expectedFuzzyPlayers: [{ raw: 'Hod', matched: 'Hodnett' }],
+    expectedFuzzyPlayers: [{ raw: 'Hod', matched: 'Chris Hodnett' }],
   },
 ];
 
