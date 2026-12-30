@@ -1,25 +1,63 @@
 name: Cleanup Neon Branches
 
-# This workflow deletes the Neon database branch associated with a pull request
-# when the pull request is closed (either merged or closed without merging).
+# Deletes ephemeral Neon preview branches when PRs close or Git branches are deleted,
+# and periodically reconciles orphaned preview/* branches against open PRs.
 #
-# To use this workflow, you must set the following GitHub Secrets in your repository:
-# 1. NEON_API_KEY: Your Neon API key (found in Neon Console > Settings > API Keys)
-# 2. NEON_PROJECT_ID: Your Neon Project ID (found in Neon Console > Project Settings)
+# Uses `pull_request` (not `pull_request_target`) because GitHub blocks
+# `pull_request_target` by default in public repositories as of December 2, 2026.
+#
+# Required repository secrets:
+# 1. NEON_API_KEY: Neon API key (Neon Console > Settings > API Keys)
+# 2. NEON_PROJECT_ID: Neon Project ID (Neon Console > Project Settings)
 
 on:
-  pull_request_target:
+  pull_request:
     types: [closed]
+  delete:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Log branches that would be deleted without deleting them'
+        type: boolean
+        required: false
+        default: false
+      orphan_grace_hours:
+        description: 'Minimum age in hours before deleting non-PR preview branches (0 to delete immediately)'
+        type: string
+        required: false
+        default: '6'
+
+concurrency:
+  group: cleanup-neon-branches
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: read
 
 jobs:
   cleanup:
+    if: |
+      (github.event_name != 'delete' || github.event.ref_type == 'branch') &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
-      - name: Delete Neon Branch
-        uses: neondatabase/delete-branch-action@v3
+      - name: Checkout cleanup script
+        uses: actions/checkout@v4
         with:
-          project_id: ${{ secrets.NEON_PROJECT_ID }}
-          api_key: ${{ secrets.NEON_API_KEY }}
-          branch: preview/${{ github.head_ref }}
-        # Ignore errors if the branch doesn't exist (e.g. if it was already deleted or never created)
-        continue-on-error: true
+          fetch-depth: 1
+          sparse-checkout: scripts
+
+      - name: Cleanup and reconcile Neon preview branches
+        run: node scripts/cleanup-neon-branches.js
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          TARGET_GIT_BRANCH: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || (github.event_name == 'delete' && github.event.ref || '') }}
+          RECONCILE_ORPHANS: 'true'
+          WORKFLOW_ORPHAN_GRACE_HOURS: ${{ inputs.orphan_grace_hours }}
+          WORKFLOW_DRY_RUN: ${{ inputs.dry_run }}
