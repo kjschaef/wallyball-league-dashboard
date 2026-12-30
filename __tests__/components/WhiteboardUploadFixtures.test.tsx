@@ -109,7 +109,7 @@ describe('Whiteboard upload component integration (real photo fixtures)', () => 
     expect(screen.getByText('2 - 1')).toBeInTheDocument();
     expect(screen.getByText('0 - 2')).toBeInTheDocument();
     expect(screen.getByText('0 - 1')).toBeInTheDocument();
-    expect(screen.getAllByText(/"Hod" read as "Hodnett"/i)).toHaveLength(3);
+    expect(screen.getAllByText(/"Hod" read as "Chris Hodnett"/i)).toHaveLength(3);
 
     const confirmBtn = screen.getByRole('button', {
       name: /Confirm & log 3 matches for 2026-10-23/i,
@@ -123,7 +123,7 @@ describe('Whiteboard upload component integration (real photo fixtures)', () => 
     expect(capturedLogBody).not.toBeNull();
     expect(capturedLogBody?.matches).toHaveLength(3);
     expect(capturedLogBody?.matches.flatMap((m) => m.games)).toHaveLength(6);
-    expect(capturedLogBody?.matches[0].teamTwoPlayers).toContain('Hodnett');
+    expect(capturedLogBody?.matches[0].teamTwoPlayers).toContain('Chris Hodnett');
   });
 
   it('skips unplayed Match 3 from IMG_3921-2.jpg and submits only the 2 scored matches', async () => {

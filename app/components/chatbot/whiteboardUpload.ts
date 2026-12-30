@@ -79,15 +79,24 @@ export async function prepareWhiteboardPhoto(
 
 export async function uploadWhiteboardPhoto(
   uploadFile: File,
-  knownPlayers: Array<{ name: string }>
+  knownPlayers: Array<{ name: string; isActive?: boolean | null; deletedAt?: string | null }>
 ): Promise<any> {
-  let playerNames = knownPlayers.map((p) => p.name).filter(Boolean);
+  const isActiveRecord = (p: { isActive?: boolean | null; deletedAt?: string | null }) =>
+    p.isActive !== false && !p.deletedAt;
+
+  let playerNames = knownPlayers
+    .filter(isActiveRecord)
+    .map((p) => p.name)
+    .filter(Boolean);
   if (playerNames.length === 0) {
     try {
       const playersResponse = await fetch('/api/players');
       if (playersResponse.ok) {
         const playersData = await playersResponse.json();
-        playerNames = playersData.map((player: any) => player.name).filter(Boolean);
+        playerNames = playersData
+          .filter((player: any) => isActiveRecord(player))
+          .map((player: any) => player.name)
+          .filter(Boolean);
       }
     } catch (error) {
       console.error('Failed to fetch player names for whiteboard upload:', error);

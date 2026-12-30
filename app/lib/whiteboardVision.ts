@@ -137,7 +137,7 @@ THE BOARD FORMAT (read this carefully — it is NOT initials and tally marks):
   picking an unrelated roster player who does not appear anywhere else on the
   board.
 - Player names may be first names, last names, or short nicknames/prefixes
-  (such as a 3-letter prefix of a roster name). Transcribe them as written; use
+  of a player's first name or last name (such as a 3-letter prefix of a surname). Transcribe them as written; use
   the known league roster as a spelling/abbreviation reference when handwriting
   clearly matches a roster player, and transcribe unknown players verbatim
   without forcing an unrelated name.

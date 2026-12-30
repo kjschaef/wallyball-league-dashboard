@@ -57,13 +57,13 @@ describe('WhiteboardManualReview and WhiteboardPhotoLightbox', () => {
     const tabs = screen.getAllByRole('tab');
     expect(tabs).toHaveLength(3);
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('match-warning-box')).toHaveTextContent('"Hod" was read as "Hodnett"');
+    expect(screen.getByTestId('match-warning-box')).toHaveTextContent('"Hod" was read as "Chris Hodnett"');
     expect(screen.getByLabelText('Team 1 score for Game 1')).toHaveValue(5);
     expect(screen.getByLabelText('Team 2 score for Game 1')).toHaveValue(11);
 
     // Pre-selected player buttons
     expect(screen.getAllByRole('button', { name: 'Nate King' })[0]).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getAllByRole('button', { name: 'Hodnett' })[1]).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByRole('button', { name: 'Chris Hodnett' })[1]).toHaveAttribute('aria-pressed', 'true');
 
     // Edit Match 1 Game 1 score
     fireEvent.change(screen.getByLabelText('Team 1 score for Game 1'), { target: { value: '6' } });
