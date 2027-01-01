@@ -64,6 +64,13 @@
   input[type="date"]::-webkit-date-and-time-value {
     text-align: left;
   }
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
 }
 
 @layer components {

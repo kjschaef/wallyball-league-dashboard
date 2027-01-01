@@ -39,4 +39,22 @@ test.describe('Navigation', () => {
     await mobileNav.getByRole('link', { name: 'Dashboard' }).click();
     await expect(page).toHaveURL(/.*\/$/);
   });
+
+  test('should automatically focus the password field when unlocking admin', async ({ page }) => {
+    const mainNav = page.getByRole('navigation', { name: 'Main Navigation' });
+    const adminLoginButton = mainNav.getByRole('button', { name: /Admin Login/i });
+    const dialog = page.getByRole('dialog', { name: 'Admin Authentication Required' });
+    const passwordInput = page.getByLabel('Admin Password');
+
+    await adminLoginButton.click();
+    await expect(dialog).toBeVisible();
+    await expect(passwordInput).toBeFocused();
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+
+    await adminLoginButton.click();
+    await expect(dialog).toBeVisible();
+    await expect(passwordInput).toBeFocused();
+  });
 });
