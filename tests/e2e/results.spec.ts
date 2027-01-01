@@ -49,4 +49,108 @@ test.describe('Results Flow', () => {
       await expect(inactiveToggle).toHaveAttribute('aria-expanded', 'false');
     }
   });
+
+  test('should hide champion photo edit controls from guests and allow admin to upload 2026 picture', async ({ page }) => {
+    // Guests must not see edit/add photo controls
+    await expect(page.getByRole('button', { name: /champion picture/i })).toHaveCount(0);
+
+    // 1x1 valid PNG bytes
+    const pngBase64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const pngBuffer = Buffer.from(pngBase64, 'base64');
+
+    let uploadedImages: Record<string, { url: string; updatedAt: string }> = {};
+
+    await page.route('**/api/auth/check', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ isAdmin: true }),
+      });
+    });
+
+    await page.route('**/api/seasons', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          { id: 20260, name: '2026', start_date: '2026-01-01', end_date: '2026-12-31', is_active: false },
+          { id: 20250, name: '2025', start_date: '2025-01-01', end_date: '2025-12-31', is_active: false },
+        ]),
+      });
+    });
+
+    await page.route('**/api/player-stats?season=*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          {
+            id: 1,
+            name: 'Alice Ace',
+            winPercentage: 75,
+            record: { wins: 30, losses: 10, totalGames: 40, winPercentage: 75 },
+          },
+        ]),
+      });
+    });
+
+    await page.route('**/api/champion-images', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ images: uploadedImages }),
+      });
+    });
+
+    await page.route('**/api/champion-images/2026*', async (route) => {
+      if (route.request().method() === 'PUT') {
+        uploadedImages = {
+          '2026': {
+            url: '/api/champion-images/2026?v=1700000000000',
+            updatedAt: '2027-01-01T00:00:00.000Z',
+          },
+        };
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            year: '2026',
+            url: '/api/champion-images/2026?v=1700000000000',
+            updatedAt: '2027-01-01T00:00:00.000Z',
+          }),
+        });
+        return;
+      }
+
+      await route.fulfill({
+        status: 200,
+        contentType: 'image/png',
+        body: pngBuffer,
+      });
+    });
+
+    await page.goto('/results');
+
+    const edit2026Btn = page.getByRole('button', { name: 'Edit 2026 champion picture' });
+    await expect(edit2026Btn).toBeVisible();
+    await expect(edit2026Btn).toContainText('Add Photo');
+
+    await edit2026Btn.click();
+    await expect(page.getByRole('heading', { name: '2026 Annual Champion Picture' })).toBeVisible();
+
+    await page.getByLabel('Choose 2026 champion picture').setInputFiles({
+      name: '2026-champ.png',
+      mimeType: 'image/png',
+      buffer: pngBuffer,
+    });
+
+    await page.getByRole('button', { name: 'Save Picture' }).click();
+    await expect(page.getByRole('heading', { name: '2026 Annual Champion Picture' })).toHaveCount(0);
+
+    const updatedImg = page.getByAltText('2026 Champion: Alice Ace');
+    await expect(updatedImg).toBeVisible();
+    await expect(updatedImg).toHaveAttribute('src', '/api/champion-images/2026?v=1700000000000');
+  });
 });
+
