@@ -93,6 +93,13 @@ export const weeklyUnavailable = pgTable("weekly_unavailable", {
   playerWeekIdx: index("weekly_unavailable_player_week_idx").on(table.playerId, table.weekStart),
 }));
 
+export const championImages = pgTable("champion_images", {
+  seasonYear: text("season_year").primaryKey(),
+  mimeType: text("mime_type").notNull(),
+  imageData: text("image_data").notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
 export const insertPlayerSchema = createInsertSchema(players);
 export const selectPlayerSchema = createSelectSchema(players);
 export const insertMatchSchema = createInsertSchema(matches);
@@ -111,6 +118,9 @@ export const selectWeeklySignupSchema = createSelectSchema(weeklySignups);
 export const insertWeeklyUnavailableSchema = createInsertSchema(weeklyUnavailable);
 export const selectWeeklyUnavailableSchema = createSelectSchema(weeklyUnavailable);
 
+export const insertChampionImageSchema = createInsertSchema(championImages);
+export const selectChampionImageSchema = createSelectSchema(championImages);
+
 export type Player = typeof players.$inferSelect;
 export type NewPlayer = typeof players.$inferInsert;
 export type Match = typeof matches.$inferSelect;
@@ -128,4 +138,7 @@ export type WeeklySignup = typeof weeklySignups.$inferSelect;
 export type NewWeeklySignup = typeof weeklySignups.$inferInsert;
 export type WeeklyUnavailable = typeof weeklyUnavailable.$inferSelect;
 export type NewWeeklyUnavailable = typeof weeklyUnavailable.$inferInsert;
+export type ChampionImage = typeof championImages.$inferSelect;
+export type NewChampionImage = typeof championImages.$inferInsert;
+
 

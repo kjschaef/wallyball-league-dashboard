@@ -1,11 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Image from 'next/image';
-import { Trophy } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Camera, Trophy } from 'lucide-react';
 import { useSeasonChampions, Winner } from '../hooks/useSeasonChampions';
-
-const SEASONS_WITH_CUSTOM_IMAGES = ['2025'] as const;
+import { useChampionImages } from '../hooks/useChampionImages';
+import { useAdmin } from './AdminProvider';
+import { ChampionImageModal } from './ChampionImageModal';
+import { getChampionImageSource, type ChampionImageMap } from '../lib/championImages';
 
 export function QuarterlyChampions() {
     const { data: winners = [], isLoading, isError } = useSeasonChampions();
@@ -71,11 +74,19 @@ export function QuarterlyChampions() {
 
 export function AnnualChampions() {
     const { data: winners = [], isLoading, isError } = useSeasonChampions();
+    const { data: championImages = {} } = useChampionImages();
+    const { isAdmin } = useAdmin();
+    const queryClient = useQueryClient();
+    const [editingWinner, setEditingWinner] = useState<Winner | null>(null);
 
     if (isLoading || isError) return null;
 
     const annualSeasons = winners.filter((w) => w.isAnnual);
     if (annualSeasons.length === 0) return null;
+
+    const editingImage = editingWinner
+        ? getChampionImageSource(editingWinner.seasonName, championImages)
+        : null;
 
     return (
         <div className="space-y-4">
@@ -84,22 +95,96 @@ export function AnnualChampions() {
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
                 {annualSeasons.map((winner) => (
-                    <AnnualChampionCard key={winner.seasonId} winner={winner} />
+                    <AnnualChampionCard
+                        key={winner.seasonId}
+                        winner={winner}
+                        championImages={championImages}
+                        isAdmin={isAdmin}
+                        onEdit={() => setEditingWinner(winner)}
+                    />
                 ))}
             </div>
+            {editingWinner && (
+                <ChampionImageModal
+                    isOpen={!!editingWinner}
+                    onClose={() => setEditingWinner(null)}
+                    seasonYear={editingWinner.seasonName}
+                    championName={editingWinner.player?.name ?? null}
+                    currentImageUrl={editingImage?.src ?? null}
+                    hasUploadedImage={!!championImages[editingWinner.seasonName]}
+                    onSaved={() => {
+                        queryClient.invalidateQueries({ queryKey: ['champion-images'] });
+                    }}
+                />
+            )}
         </div>
     );
 }
 
-function AnnualChampionCard({ winner }: { winner: Winner }) {
+function AnnualChampionCard({
+    winner,
+    championImages,
+    isAdmin,
+    onEdit,
+}: {
+    winner: Winner;
+    championImages: ChampionImageMap;
+    isAdmin: boolean;
+    onEdit: () => void;
+}) {
     const [imageError, setImageError] = useState(false);
-    const hasCustomImage = SEASONS_WITH_CUSTOM_IMAGES.includes(
-        winner.seasonName as typeof SEASONS_WITH_CUSTOM_IMAGES[number]
-    );
+    const resolvedImage = getChampionImageSource(winner.seasonName, championImages);
+
+    useEffect(() => {
+        setImageError(false);
+    }, [resolvedImage?.src]);
+
+    const hasDisplayedImage = !!resolvedImage && !imageError;
+
+    const editButton = isAdmin ? (
+        <button
+            type="button"
+            onClick={onEdit}
+            aria-label={`Edit ${winner.seasonName} champion picture`}
+            className="absolute top-3 right-3 z-10 inline-flex items-center gap-1.5 rounded-md border border-white/25 bg-[#191D23]/90 px-2.5 py-1.5 text-xs font-bold text-white shadow-sm backdrop-blur-sm transition-colors hover:bg-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-[#F59E0B] focus:ring-offset-2"
+        >
+            <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{hasDisplayedImage ? 'Edit Photo' : 'Add Photo'}</span>
+        </button>
+    ) : null;
+
+    if (hasDisplayedImage && resolvedImage) {
+        const isIncomplete = winner.status === 'incomplete' || !winner.player;
+        return (
+            <div className="relative aspect-[2/3] w-full max-w-sm mx-auto overflow-hidden rounded-[12px] border-2 border-[#191D23] shadow-[4px_4px_0_#191D23] bg-[#191D23]">
+                {editButton}
+                {isIncomplete && (
+                    <div className="absolute top-3 left-3 z-10">
+                        <span className="rounded bg-[#F59E0B] px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#191D23]">
+                            In Progress
+                        </span>
+                    </div>
+                )}
+                <Image
+                    src={resolvedImage.src}
+                    alt={
+                        winner.player
+                            ? `${winner.seasonName} Champion: ${winner.player.name}`
+                            : `${winner.seasonName} Annual Champion`
+                    }
+                    fill
+                    className="object-cover"
+                    unoptimized={resolvedImage.isUploaded}
+                    onError={() => setImageError(true)}
+                />
+            </div>
+        );
+    }
 
     if (winner.status === 'incomplete' || !winner.player) {
         return (
             <div className="relative aspect-[2/3] w-full max-w-sm mx-auto bg-[#F1ECE1] rounded-[12px] flex flex-col items-center justify-center p-6 text-center border-2 border-dashed border-[#191D23]/40">
+                {editButton}
                 <span className="font-display text-2xl font-extrabold text-[#525866] mb-1">
                     {winner.seasonName}
                 </span>
@@ -109,23 +194,10 @@ function AnnualChampionCard({ winner }: { winner: Winner }) {
         );
     }
 
-    if (hasCustomImage && !imageError) {
-        return (
-            <div className="relative aspect-[2/3] w-full max-w-sm mx-auto overflow-hidden rounded-[12px] border-2 border-[#191D23] shadow-[4px_4px_0_#191D23] bg-[#191D23]">
-                <Image
-                    src={`/images/champions/${winner.seasonName}.jpg`}
-                    alt={`${winner.seasonName} Champion: ${winner.player.name}`}
-                    fill
-                    className="object-cover"
-                    onError={() => setImageError(true)}
-                />
-            </div>
-        );
-    }
-
     return (
         <div className="relative aspect-[2/3] w-full max-w-sm mx-auto bg-[#191D23] text-[#FAF7F2] rounded-[12px] border-2 border-[#191D23] shadow-[4px_4px_0_#1D4ED8] flex flex-col items-center justify-center p-6 text-center">
-            <div className="absolute top-4 left-0 right-0 text-center">
+            {editButton}
+            <div className="absolute top-4 left-0 right-0 text-center pointer-events-none">
                 <span className="bg-[#F59E0B] text-[#191D23] px-3 py-1 rounded text-xs font-extrabold tracking-wider uppercase">
                     Annual Champion
                 </span>
