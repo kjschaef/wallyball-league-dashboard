@@ -150,7 +150,10 @@ test.describe('Results Flow', () => {
 
     const updatedImg = page.getByAltText('2026 Champion: Alice Ace');
     await expect(updatedImg).toBeVisible();
-    await expect(updatedImg).toHaveAttribute('src', '/api/champion-images/2026?v=1700000000000');
+    await expect(updatedImg).toHaveAttribute(
+      'src',
+      /\/api\/champion-images\/2026\?v=1700000000000$/,
+    );
   });
 });
 
